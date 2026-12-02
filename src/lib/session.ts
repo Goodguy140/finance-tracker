@@ -5,6 +5,8 @@ import { getServerSession } from "next-auth";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getAuthOptions } from "@/lib/auth-options";
+import { isLoginIdle, serverLastActiveAt, type InactivityLockPrefs } from "@/lib/inactivity-lock";
+import { readReportedActivityAt } from "@/lib/inactivity-session";
 import { getMfaState, MFA_STEP_UP_MAX_AGE_MS, sessionSid, type MfaState } from "@/lib/mfa-session";
 import { prisma } from "@/lib/prisma";
 
@@ -27,8 +29,11 @@ export const STALE_SESSION_PATH = "/api/session/stale";
 
 export type SessionResolution =
   | { status: "anonymous" }
-  | { status: "stale"; reason: "user_deleted" | "token_revoked" | "user_disabled" }
+  | { status: "stale"; reason: StaleReason }
   | { status: "ok"; loaded: LoadedSession };
+
+/** Why a login that still decodes is no longer live. `idle`: the inactivity lock's time ran out. */
+export type StaleReason = "user_deleted" | "token_revoked" | "user_disabled" | "idle";
 
 export type LoadedSession = {
   session: Session;
@@ -37,6 +42,8 @@ export type LoadedSession = {
   /** When this login happened (epoch ms); null for tokens issued before the claim existed. */
   authAt: number | null;
   mfa: MfaGate;
+  /** The inactivity lock, when the user has it on (Settings → Security). */
+  inactivityLock: (InactivityLockPrefs & { updatedAt: Date }) | null;
 };
 
 export type ApiAuth =
@@ -90,24 +97,43 @@ export async function resolveSession(): Promise<SessionResolution> {
   if (!session?.user?.id) return { status: "anonymous" };
   const row = await prisma.user.findUnique({
     where: { id: session.user.id },
-    include: { _count: { select: { webAuthnCredentials: true } }, totpCredential: { select: { userId: true } } },
+    include: {
+      _count: { select: { webAuthnCredentials: true } },
+      totpCredential: { select: { userId: true } },
+      inactivityLock: { select: { minutes: true, warningSeconds: true, updatedAt: true } },
+    },
   });
   if (!row) return { status: "stale", reason: "user_deleted" };
-  const { _count, totpCredential, ...user } = row;
+  const { _count, totpCredential, inactivityLock, ...user } = row;
   // A suspended account is treated like a revoked one rather than merely refused: the
   // cookies have to be cleared, or the proxy (which only checks that a token exists) sends
   // /login back to / and / back to /login. Suspending bumps `tokenVersion` too, so this is
   // belt-and-braces — it also covers a token minted in the same millisecond as the suspend.
   if (user.disabledAt) return { status: "stale", reason: "user_disabled" };
   if (!tokenVersionMatches(session, user)) return { status: "stale", reason: "token_revoked" };
+  const sid = sessionSid(session);
+  const authAt = typeof session.user.authAt === "number" ? session.user.authAt : null;
+  // The inactivity lock, enforced here and not only by the page: a tab closed or asleep past
+  // the limit, or a copied cookie, is refused like a revoked login, and its cookies cleared.
+  if (inactivityLock) {
+    const lastActiveAt = serverLastActiveAt({
+      reportedAt: await readReportedActivityAt({ userId: user.id, sid }),
+      authAt,
+      settingChangedAt: inactivityLock.updatedAt.getTime(),
+    });
+    if (isLoginIdle({ now: Date.now(), lastActiveAt, minutes: inactivityLock.minutes })) {
+      return { status: "stale", reason: "idle" };
+    }
+  }
   const state = await getMfaState(session);
   return {
     status: "ok",
     loaded: {
       session,
       user,
-      sid: sessionSid(session),
-      authAt: typeof session.user.authAt === "number" ? session.user.authAt : null,
+      sid,
+      authAt,
+      inactivityLock,
       mfa: {
         ...state,
         required: _count.webAuthnCredentials > 0 || Boolean(totpCredential),

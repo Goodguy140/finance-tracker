@@ -15,11 +15,14 @@ export function MfaVerify({
   email,
   recoveryCodesRemaining,
   factors,
+  onVerified,
 }: {
   next: string;
   email: string;
   recoveryCodesRemaining: number;
   factors: MfaFactors;
+  /** Stay on the page instead of loading `next` (the inactivity lock's sign-in dialog). */
+  onVerified?: () => void;
 }) {
   const [error, setError] = useState<string | null>(null);
   const [mode, setMode] = useState<"passkey" | "totp" | "recovery">(factors.passkey ? "passkey" : "totp");
@@ -29,7 +32,7 @@ export function MfaVerify({
 
   // Full page load on purpose: the verified cookie was just set, and a client-side
   // navigation would render the destination against the pre-verification request.
-  const proceed = () => window.location.assign(next);
+  const proceed = () => (onVerified ? onVerified() : window.location.assign(next));
 
   const usePasskey = () => {
     setError(null);

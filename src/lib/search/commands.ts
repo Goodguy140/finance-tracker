@@ -169,6 +169,7 @@ const SETTINGS_SHORTCUTS: Command[] = [
   { id: "set-passkeys", label: "Passkeys", hint: "Settings → Security", keywords: ["face id", "touch id", "webauthn", "2fa", "mfa"], href: "/settings/security" },
   { id: "set-recovery", label: "Recovery codes", hint: "Settings → Security", keywords: ["backup codes", "lost passkey"], href: "/settings/security" },
   { id: "set-sign-out-all", label: "Sign out everywhere", hint: "Settings → Security", keywords: ["other devices", "sessions"], href: "/settings/security" },
+  { id: "set-inactivity-lock", label: "Inactivity lock", hint: "Settings → Security", keywords: ["idle", "timeout", "auto sign out", "auto logout", "are you still here", "lock screen"], href: "/settings/security#inactivity-lock" },
   { id: "set-timezone", label: "Timezone and country", hint: "Settings → Profile", keywords: ["region", "currency", "home currency"], href: "/settings/profile" },
   { id: "set-balances", label: "Account balances", hint: "Settings → Accounts", keywords: ["manual balance", "net worth", "snapshot"], href: "/settings/accounts" },
   { id: "set-room", label: "Contribution room", hint: "Settings → Accounts", keywords: ["tfsa", "rrsp", "fhsa", "room left"], href: "/settings/accounts" },

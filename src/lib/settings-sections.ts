@@ -48,8 +48,8 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
     id: "security",
     group: "you",
     label: "Security",
-    summary: "Passkeys, authenticator app, recovery codes, password, linked sign-ins and signed-in phones.",
-    keywords: ["password", "passkey", "mfa", "2fa", "authenticator", "totp", "code", "recovery", "google", "sign in", "phone", "iphone", "app", "device"],
+    summary: "Passkeys, authenticator app, recovery codes, password, inactivity lock, linked sign-ins and signed-in phones.",
+    keywords: ["password", "passkey", "mfa", "2fa", "authenticator", "totp", "code", "recovery", "google", "sign in", "phone", "iphone", "app", "device", "inactivity", "idle", "timeout", "lock", "auto sign out", "still here"],
   },
   {
     id: "notifications",

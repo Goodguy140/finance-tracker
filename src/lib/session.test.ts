@@ -18,6 +18,9 @@ vi.mock("@/lib/mfa-session", async () => {
 
 const { mfaRedirectPath, safeNextPath, MfaStepUpRequiredError, resolveSession, requireSessionUser, STALE_SESSION_PATH } =
   await import("./session");
+const { cookies } = await import("next/headers");
+const { signPayload } = await import("@/lib/mfa-session");
+const { activityCookieName } = await import("@/lib/inactivity-session");
 
 describe("resolveSession", () => {
   const dbUser = { id: "u1", email: "a@b.c", tokenVersion: 1, _count: { webAuthnCredentials: 0 }, totpCredential: null };
@@ -115,5 +118,55 @@ describe("MfaStepUpRequiredError", () => {
   it("carries a machine-readable code for the client", () => {
     expect(new MfaStepUpRequiredError("mfa_step_up").code).toBe("mfa_step_up");
     expect(new MfaStepUpRequiredError("mfa_required").message).toMatch(/passkey/i);
+  });
+});
+
+describe("resolveSession with the inactivity lock", () => {
+  const now = Date.now();
+  const minute = 60_000;
+  const dbUser = { id: "u1", email: "a@b.c", tokenVersion: 1, _count: { webAuthnCredentials: 0 }, totpCredential: null };
+  const withLock = (changedAt: number) => ({
+    ...dbUser,
+    inactivityLock: { minutes: 15, warningSeconds: 60, updatedAt: new Date(changedAt) },
+  });
+  /** The signed "last active" cookie the page's reports leave, or none. */
+  const reported = (payload: { sub: string; sid: string; at: number } | null) =>
+    vi.mocked(cookies).mockResolvedValue({
+      get: (name: string) => (payload && name === activityCookieName() ? { name, value: signPayload("activity", payload) } : undefined),
+    } as unknown as Awaited<ReturnType<typeof cookies>>);
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    // Signed in an hour ago; the lock has been on for two.
+    getServerSession.mockResolvedValue({ user: { id: "u1", tokenVersion: 1, sid: "s1", authAt: now - 60 * minute } });
+    findUnique.mockResolvedValue(withLock(now - 120 * minute));
+  });
+
+  it("refuses a login idle past the limit, like a revoked one, so its cookies are cleared", async () => {
+    reported({ sub: "u1", sid: "s1", at: now - 20 * minute });
+    expect(await resolveSession()).toEqual({ status: "stale", reason: "idle" });
+    await expect(requireSessionUser()).rejects.toThrow(`REDIRECT:${STALE_SESSION_PATH}`);
+  });
+
+  it("keeps a login the page reported in use within the limit", async () => {
+    reported({ sub: "u1", sid: "s1", at: now - 10 * minute });
+    expect((await resolveSession()).status).toBe("ok");
+  });
+
+  it("does not count activity reported for another login", async () => {
+    reported({ sub: "u1", sid: "an-earlier-login", at: now - minute });
+    expect(await resolveSession()).toEqual({ status: "stale", reason: "idle" });
+  });
+
+  it("gives every login the full time from when the lock was turned on", async () => {
+    reported(null);
+    findUnique.mockResolvedValue(withLock(now - minute));
+    expect((await resolveSession()).status).toBe("ok");
+  });
+
+  it("leaves an old login alone while the lock is off", async () => {
+    reported(null);
+    findUnique.mockResolvedValue({ ...dbUser, inactivityLock: null });
+    expect((await resolveSession()).status).toBe("ok");
   });
 });

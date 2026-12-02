@@ -40,7 +40,7 @@ export const MFA_COOKIE_MAX_AGE_S = SESSION_MAX_AGE_S;
 /** Placeholder `sid` for tokens issued before the claim existed (they age out in 7 days). */
 export const LEGACY_SID = "legacy";
 
-type SignedPurpose = "mfa" | "sso-link" | "reauth";
+export type SignedPurpose = "mfa" | "sso-link" | "reauth" | "activity";
 
 function getSecret(explicit?: string): string {
   const secret = explicit ?? process.env.NEXTAUTH_SECRET?.trim();

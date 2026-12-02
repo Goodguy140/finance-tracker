@@ -283,6 +283,18 @@ Sections are defined once in `src/lib/settings-sections.ts` (sidebar, home list,
     you, where an in-page dialog asks for the code): `src/lib/totp.ts`, `totp-credentials.ts`,
     `src/components/mfa/second-factor.tsx`, `TotpCredential` table. **Signed-in apps** (phones
     signed in to the phone app, each with Sign out; `settings/signed-in-apps.tsx`)
+  - **Inactivity lock** (Settings → Security, per user, off by default): after 1 minute to 24 hours
+    with no input in any tab, asks "Are you still here?" with a countdown and Stay signed in (15 s
+    to 5 min before, or not at all), then signs the browser out and blurs the page behind an in-page
+    sign-in (password, passkey, SSO, then the second factor) that carries on where it was. Tabs
+    share one clock (BroadcastChannel); the server refuses a login idle past the limit on its own,
+    from the activity the page reports (`POST /api/session/activity`, a signed cookie bound to the
+    login), so a closed tab or sleeping computer is signed out too, and `/login` says why.
+    Turning it off or lengthening it needs Confirm it's you. Web only: the iPhone app keeps its
+    Face ID lock. `settings/inactivity-lock-settings.tsx`, `actions/inactivity-lock.ts`,
+    `src/components/inactivity-lock.tsx` (in the root layout), `inactivity-sign-in-dialog.tsx`,
+    `src/lib/inactivity-lock.ts`, `inactivity-session.ts`, check in `resolveSession`,
+    `InactivityLockSetting` table
   - Phone app sign-in (server side; the app is in `mobile/`, see "iPhone app" below): `/app/authorize` page where a
     signed-in person allows a phone (`app-authorize-consent.tsx`, `actions/app-devices.ts`, needs
     Confirm it's you), `POST /api/v1/app/token` (one-time code + PKCE verifier for a device token),
@@ -463,6 +475,9 @@ Nav `src/components/admin/admin-nav.tsx`; actions `actions/admin*.ts`.
   `src/components/mfa/confirm-identity.tsx`, `requireRecentIdentity` in
   `src/lib/recent-identity.ts`; see `docs/access-control.md`
 - Rate limits and stale sessions: `src/lib/rate-limit.ts`, `stale-session.ts`
+- Inactivity lock (see Settings → Security): an idle login is stale like a revoked one;
+  `/api/session/stale` sends it to `/login?signedOut=idle`, and the open page signs out through
+  `POST /api/session/idle-sign-out` (audit-logged as a sign-out with reason `inactivity`)
 
 ## Background and outside the app
 

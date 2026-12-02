@@ -52,7 +52,8 @@ function OAuthProviderButton({
   );
 }
 
-export function SsoSignInForms({ callbackUrl = "/" }: { callbackUrl?: string }) {
+/** `quiet`: say nothing while checking or when no provider is set up (the inactivity lock's dialog). */
+export function SsoSignInForms({ callbackUrl = "/", quiet = false }: { callbackUrl?: string; quiet?: boolean }) {
   const [availableIds, setAvailableIds] = useState<string[] | null>(null);
   const [csrfToken, setCsrfToken] = useState<string | null>(null);
 
@@ -124,6 +125,7 @@ export function SsoSignInForms({ callbackUrl = "/" }: { callbackUrl?: string }) 
   }, []);
 
   if (availableIds === null) {
+    if (quiet) return null;
     return (
       <button type="button" disabled className={`inline-flex items-center justify-center opacity-60 ${secondaryBtnClass}`}>
         Checking sign-in options...
@@ -133,6 +135,7 @@ export function SsoSignInForms({ callbackUrl = "/" }: { callbackUrl?: string }) 
 
   const configured = OAUTH_UI.filter((p) => availableIds.includes(p.id));
   if (configured.length === 0) {
+    if (quiet) return null;
     return (
       <p className="rounded-lg border border-slate-700/70 bg-slate-900/70 px-3 py-2 text-xs text-slate-300">
         Single sign-on is not configured. Use email and password, or ask an admin to enable Google or Authentik

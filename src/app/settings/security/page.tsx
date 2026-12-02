@@ -1,4 +1,5 @@
 import { SecurityPanel } from "@/components/security-panel";
+import { InactivityLockSettings } from "@/components/settings/inactivity-lock-settings";
 import { SignedInApps } from "@/components/settings/signed-in-apps";
 import { PasswordSection } from "@/components/settings/you-forms";
 import { SettingsCard, SettingsPage } from "@/components/settings/ui";
@@ -13,7 +14,7 @@ export const dynamic = "force-dynamic";
 type SearchParams = Promise<{ linked?: string | string[] }>;
 
 export default async function SecuritySettingsPage({ searchParams }: { searchParams: SearchParams }) {
-  const { user, mfa } = await requireLoadedUser();
+  const { user, mfa, inactivityLock } = await requireLoadedUser();
   const sp = await searchParams;
   const linkedRaw = Array.isArray(sp.linked) ? sp.linked[0] : sp.linked;
   const [passkeys, recoveryCodesRemaining, authAccounts, googleProvider, authentikProvider, totp, appDevices] = await Promise.all([
@@ -52,6 +53,15 @@ export default async function SecuritySettingsPage({ searchParams }: { searchPar
       />
       <SettingsCard title="Password">
         <PasswordSection hasPassword={hasPassword} />
+      </SettingsCard>
+      <SettingsCard
+        id="inactivity-lock"
+        title="Inactivity lock"
+        description="Sign this website out after a while with nobody using it. The iPhone app has its own Face ID lock."
+      >
+        <InactivityLockSettings
+          saved={inactivityLock ? { minutes: inactivityLock.minutes, warningSeconds: inactivityLock.warningSeconds } : null}
+        />
       </SettingsCard>
       <SettingsCard
         id="signed-in-apps"

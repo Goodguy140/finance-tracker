@@ -328,7 +328,7 @@ export type UserBackupPayload = {
    * - Sign-in methods and anything that grants access: passkeys, authenticator apps, recovery
    *   codes, API tokens, webhooks (their signing secrets), the calendar link and phone
    *   notification subscriptions. A file must never hand out a way in, and each is set up
-   *   again in a minute.
+   *   again in a minute. The inactivity lock goes with them: a restore must not loosen it.
    * - Short-lived state: the Undo window, reminder and digest "already sent" markers, rate
    *   limits, audit history.
    */

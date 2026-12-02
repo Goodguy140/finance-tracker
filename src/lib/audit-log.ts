@@ -12,6 +12,7 @@ export const AUDIT_ACTIONS = {
   user_password_changed: "user_password_changed",
   user_password_reset: "user_password_reset",
   user_sessions_revoked: "user_sessions_revoked",
+  inactivity_lock_updated: "inactivity_lock_updated",
   admin_user_role_changed: "admin_user_role_changed",
   admin_user_disabled: "admin_user_disabled",
   admin_user_enabled: "admin_user_enabled",

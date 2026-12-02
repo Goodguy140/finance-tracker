@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
-import { mfaCookieName, mfaCookieSecure } from "@/lib/mfa-session";
 import { resolveSession } from "@/lib/session";
-import { expiredSessionCookies, sessionCookieNamesToClear } from "@/lib/stale-session";
+import { clearLoginCookies } from "@/lib/signed-out-response";
 
 export const dynamic = "force-dynamic";
 
@@ -17,29 +16,18 @@ export const dynamic = "force-dynamic";
 export async function GET(request: Request) {
   // A GET any page can trigger with an <img>: a live login is sent home untouched, or this
   // route would be a one-line way for another site to sign people out.
-  if ((await resolveSession()).status === "ok") {
+  const resolution = await resolveSession();
+  if (resolution.status === "ok") {
     return new NextResponse(null, { status: 303, headers: { Location: "/", "Cache-Control": "no-store" } });
   }
-  const response = NextResponse.redirect(new URL("/login", request.url), 303);
+  // The login page says why when the inactivity lock ended the login.
+  const location = resolution.status === "stale" && resolution.reason === "idle" ? "/login?signedOut=idle" : "/login";
+  const response = NextResponse.redirect(new URL(location, request.url), 303);
   // A relative Location keeps the redirect on whatever public host the browser used,
   // rather than the loopback host a tunnel or reverse proxy may present to Node.
-  response.headers.set("Location", "/login");
+  response.headers.set("Location", location);
   response.headers.set("Cache-Control", "no-store");
 
-  const present = request.headers
-    .get("cookie")
-    ?.split(";")
-    .map((pair) => pair.trim().split("=")[0])
-    .filter(Boolean) ?? [];
-  for (const cookie of expiredSessionCookies(sessionCookieNamesToClear(present))) {
-    response.cookies.set(cookie.name, cookie.value, cookie.options);
-  }
-  response.cookies.set(mfaCookieName(), "", {
-    httpOnly: true,
-    sameSite: "lax",
-    secure: mfaCookieSecure(),
-    path: "/",
-    maxAge: 0,
-  });
+  clearLoginCookies(response, request);
   return response;
 }
