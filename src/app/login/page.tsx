@@ -7,7 +7,7 @@ import { safeNextPath } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
 
-type SearchParams = Promise<{ error?: string | string[]; next?: string | string[] }>;
+type SearchParams = Promise<{ error?: string | string[]; next?: string | string[]; signedOut?: string | string[] }>;
 
 const oauthErrorMessages: Record<string, string> = {
   google:
@@ -40,11 +40,18 @@ export default async function LoginPage({ searchParams }: { searchParams: Search
   const passwordLoginDisabled = await isPasswordLoginDisabled();
   // Where to go once signed in: the phone app's sign-in page sends people here with `next`.
   const next = safeNextPath(Array.isArray(sp.next) ? sp.next[0] : sp.next);
+  // Set by /api/session/stale when the inactivity lock (Settings → Security) ended the login.
+  const signedOutIdle = (Array.isArray(sp.signedOut) ? sp.signedOut[0] : sp.signedOut) === "idle";
 
   return (
     <main className="mx-auto mt-20 max-w-md rounded-2xl border border-slate-800 bg-slate-900/80 p-6 text-slate-100 shadow-xl backdrop-blur">
       <PurgePrivateCache />
       <h1 className="mb-4 text-2xl font-semibold text-slate-100">Login</h1>
+      {signedOutIdle && !errorMessage ? (
+        <p role="status" className="mb-4 rounded-lg border border-slate-700 bg-slate-950/50 px-3 py-2 text-sm text-slate-300">
+          You were signed out because this browser had no activity for a while. Sign in again to continue.
+        </p>
+      ) : null}
       {errorMessage ? (
         <p className="mb-4 rounded-lg border border-amber-800/80 bg-amber-950/40 px-3 py-2 text-sm text-amber-100">
           {errorMessage}

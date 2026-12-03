@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { InactivityLock } from "@/components/inactivity-lock";
 import { OfflineBanner } from "@/components/pwa/offline-banner";
 import { ServiceWorkerRegistrar } from "@/components/pwa/service-worker-registrar";
 import { UndoToastHost } from "@/components/undo-toast";
@@ -38,6 +39,7 @@ export default function RootLayout({
         <OfflineBanner />
         {children}
         <UndoToastHost />
+        <InactivityLock />
         <ServiceWorkerRegistrar />
       </body>
     </html>

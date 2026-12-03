@@ -6,8 +6,9 @@ import type { Prisma } from "@prisma/client";
  * them (score history and closed months once were).
  *
  * Kept: the login, profile and preferences, sign-in methods, API tokens, webhooks, the calendar
- * link, phone notification devices, charge alert settings and the dashboard layout. Those are
- * how the person gets in and how the app behaves for them, not their financial records.
+ * link, phone notification devices, charge alert settings, the inactivity lock and the dashboard
+ * layout. Those are how the person gets in and how the app behaves for them, not their
+ * financial records.
  *
  * Plaid items must already be revoked at Plaid (`revokePlaidItemsForUser`): deleting the rows
  * here ends nothing there.

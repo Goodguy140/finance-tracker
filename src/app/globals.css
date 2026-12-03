@@ -52,3 +52,11 @@ body {
   border-color: #60a5fa;
   box-shadow: 0 0 0 1px rgba(96, 165, 250, 0.45), 0 14px 30px rgba(15, 23, 42, 0.5);
 }
+
+/* The inactivity lock (src/components/inactivity-lock.tsx): the page under its dialogs. */
+[data-inactivity-blur="light"] {
+  filter: blur(3px);
+}
+[data-inactivity-blur="heavy"] {
+  filter: blur(24px);
+}

@@ -86,15 +86,24 @@ export function SignupForm() {
   );
 }
 
-/** `callbackPath` is where to land once signed in: a same-origin path (`safeNextPath`). */
+/**
+ * `callbackPath` is where to land once signed in: a same-origin path (`safeNextPath`).
+ * `onSignedIn` keeps the page instead (the inactivity lock signs back in where it is); SSO still
+ * leaves for the provider and comes back to `callbackPath`.
+ */
 export function LoginForm({
   passwordLoginDisabled = false,
   callbackPath = "/",
+  defaultEmail = "",
+  onSignedIn,
 }: {
   passwordLoginDisabled?: boolean;
   callbackPath?: string;
+  defaultEmail?: string;
+  /** Also leaves out the "single sign-on is not configured" note, which only /login needs. */
+  onSignedIn?: () => void | Promise<void>;
 }) {
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(defaultEmail);
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -126,6 +135,10 @@ export function LoginForm({
               setError("Invalid email or password.");
               return;
             }
+            if (onSignedIn) {
+              await onSignedIn();
+              return;
+            }
             if (result?.url) {
               window.location.href = result.url;
               return;
@@ -146,6 +159,8 @@ export function LoginForm({
           onChange={(e) => setEmail(e.target.value)}
           required
           type="email"
+          name="email"
+          autoComplete="username"
           placeholder="Email"
           className={inputClass}
         />
@@ -154,6 +169,9 @@ export function LoginForm({
           onChange={(e) => setPassword(e.target.value)}
           required
           type="password"
+          name="password"
+          autoComplete="current-password"
+          autoFocus={Boolean(defaultEmail)}
           placeholder="Password"
           className={inputClass}
         />
@@ -194,6 +212,10 @@ export function LoginForm({
               setError("Passkey sign-in failed. Try again or use your password.");
               return;
             }
+            if (onSignedIn) {
+              await onSignedIn();
+              return;
+            }
             // Full page load on purpose: the session cookie was just set (see LoginForm).
             window.location.href = result?.url ?? `${origin}${callbackPath}`;
           } catch {
@@ -205,7 +227,7 @@ export function LoginForm({
       >
         Sign in with a passkey
       </button>
-      <SsoSignInForms callbackUrl={callbackPath} />
+      <SsoSignInForms callbackUrl={callbackPath} quiet={Boolean(onSignedIn)} />
     </div>
   );
 }

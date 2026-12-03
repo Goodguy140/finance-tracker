@@ -203,6 +203,7 @@ model User {
   mfaChallenges             MfaChallenge[]
   recoveryCodes             RecoveryCode[]
   totpCredential            TotpCredential?
+  inactivityLock            InactivityLockSetting?
   accounts                  Account[]
   categories                Category[]
   transactions              Transaction[]
@@ -813,6 +814,21 @@ model ChargeAlertSetting {
   /// Charges well above what the same merchant usually charges.
   unusual        Boolean  @default(false)
   checkedThrough DateTime
+  updatedAt      DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+/// The website's inactivity lock (Settings → Security). One row per user who turned it on: after
+/// `minutes` without activity the browser is signed out and the page blurred until they sign in
+/// again, with "Are you still here?" asked `warningSeconds` before (0: not asked). The server
+/// refuses a login idle that long even when no page is open (`src/lib/inactivity-lock.ts`).
+model InactivityLockSetting {
+  userId         String   @id
+  minutes        Int
+  warningSeconds Int      @default(60)
+  /// When it was turned on or last changed. A browser that has reported no activity since counts
+  /// its idle time from here, so turning the lock on does not sign out a login at once.
   updatedAt      DateTime @updatedAt
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)

@@ -64,10 +64,16 @@ what stops a stolen session cookie from being turned into permanent access.
 **Confirm it's you.** Actions that destroy data or change who can get in also need a recent
 confirmation (`requireRecentIdentity`, `src/lib/recent-identity.ts`): deleting the account,
 clearing or restoring its data, and the admin controls for roles, suspensions, deleting users,
-sign-in providers, password login, public sign-up, Plaid credentials and Apple's push key; and making a calendar
-feed link or adding a webhook. An account with a
+sign-in providers, password login, public sign-up, Plaid credentials and Apple's push key; making a calendar
+feed link or adding a webhook; and turning the inactivity lock off or making it longer. An account with a
 passkey or authenticator app confirms with it; one without re-enters its password; an SSO-only account must have
 signed in within the last five minutes. One confirmation covers five minutes.
+
+**Inactivity lock.** Each user can have the website sign out after a set time with no input
+(Settings → Security). The open page warns first and signs out on time, but the server enforces
+it too: `resolveSession` treats a login idle past the limit (plus a minute for late reports) as
+stale, using the activity the page reports in a signed cookie bound to that login. A copied
+cookie or a page whose script was stopped is still refused once the time is up.
 
 **Break-glass.** A user who has lost every passkey, their authenticator app and their recovery codes is recovered by an
 operator with shell access to the deployment:
