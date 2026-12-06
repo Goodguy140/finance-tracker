@@ -38,6 +38,7 @@ export type BuildInsightsInput = {
   /** See `AheadInput`; left out, nothing about balances or budgets is said. */
   projection?: AheadInput["projection"];
   budgetProgress?: AheadInput["budgets"];
+  budgetBills?: AheadInput["budgetBills"];
   cards?: AheadInput["cards"];
   /** See `StandingInput`; each left out says nothing. */
   owed?: StandingInput["owed"];
@@ -116,6 +117,7 @@ export function buildInsights(input: BuildInsightsInput): BuiltInsights {
     ...detectAhead({
       projection: input.projection ?? null,
       budgets: input.budgetProgress ?? null,
+      budgetBills: input.budgetBills ?? null,
       rules,
       cards: input.cards ?? null,
       now,

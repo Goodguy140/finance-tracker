@@ -1,4 +1,5 @@
-import { endExclusiveOfMonthYm, shiftYm, startOfMonthYm } from "@/lib/dashboard-period";
+import { endExclusiveOfMonthYm, startOfMonthYm } from "@/lib/dashboard-period";
+import { projectMonthEndCents, type CategoryBill } from "@/lib/expected-pace";
 import { formatCurrency } from "@/lib/money";
 
 export type BudgetProgressInput = {
@@ -136,8 +137,11 @@ export function computeBudgetWarnings(
 }
 
 /**
- * Categories spending faster than linear pace through the month (projected to exceed limit).
- * `paceRatio` = (spent/limit) / (elapsedDays/totalDays); values above 1 mean over pace.
+ * Categories heading over budget at their rate so far (`projectMonthEndCents`). `paceRatio` is
+ * where the month ends at that rate as a share of the limit; above 1 means over.
+ *
+ * A category's bills this month (`billsByCategory`) count as known: rent paid on the 1st is the
+ * month's rent, not a daily rate. Without them the rate is the plain straight line.
  */
 export function computeOverBudgetTrends(
   rows: BudgetProgressInput[],
@@ -147,6 +151,8 @@ export function computeOverBudgetTrends(
     paceThreshold?: number;
     minElapsedDays?: number;
     currency?: string;
+    /** This month's bills by category, each with its day of the month. */
+    billsByCategory?: ReadonlyMap<string, readonly CategoryBill[]>;
   },
 ): BudgetTrendAlert[] {
   const reference = options.reference ?? new Date();
@@ -159,18 +165,20 @@ export function computeOverBudgetTrends(
   // day 1 would look like a runaway pace).
   if (elapsed < minElapsedDays || totalDays <= 0) return [];
 
-  const expectedFraction = elapsed / totalDays;
-
   return rows
     // Skip categories already over budget: the critical warning is the headline,
     // and "on track to exceed" is contradictory once it has already exceeded.
     .filter((row) => row.limitCents > 0 && row.spentCents > 0 && row.spentCents < row.limitCents)
     .map((row) => {
-      const spentFraction = row.spentCents / row.limitCents;
-      const paceRatio = expectedFraction > 0 ? spentFraction / expectedFraction : 0;
+      const projectedSpendCents = projectMonthEndCents({
+        spentCents: row.spentCents,
+        bills: options.billsByCategory?.get(row.categoryId),
+        day: elapsed,
+        daysInMonth: totalDays,
+      });
+      const paceRatio = projectedSpendCents / row.limitCents;
       if (paceRatio < paceThreshold) return null;
 
-      const projectedSpendCents = Math.round((row.spentCents / elapsed) * totalDays);
       const projectedOverCents = Math.max(0, projectedSpendCents - row.limitCents);
       const pctOverPace = Math.round((paceRatio - 1) * 100);
 
@@ -189,7 +197,13 @@ export function computeOverBudgetTrends(
     .sort((a, b) => b.paceRatio - a.paceRatio);
 }
 
-/** Month-over-month: daily spend rate vs prior month's average daily rate. */
+/**
+ * Month-over-month: spending so far against last month by the same day of the month, as the
+ * Cumulative spending card's "Compare with" lines them up. `priorByCategory` holds last month's
+ * spending through that day (`priorMonthThroughDay` says which). Bills fall on much the same days
+ * each month, so they cancel out; comparing daily averages made one early in the month look like
+ * a spike.
+ */
 export function computeMonthOverMonthTrends(
   rows: BudgetProgressInput[],
   priorByCategory: Map<string, PriorMonthSpendInput>,
@@ -198,15 +212,15 @@ export function computeMonthOverMonthTrends(
     reference?: Date;
     rateThreshold?: number;
     minElapsedDays?: number;
+    currency?: string;
   },
 ): BudgetTrendAlert[] {
   const reference = options.reference ?? new Date();
+  const currency = options.currency ?? "CAD";
   const rateThreshold = options.rateThreshold ?? 1.1;
   const minElapsedDays = options.minElapsedDays ?? 3;
-  const priorYm = shiftYm(options.ym, -1);
-  const priorDays = daysInMonthYm(priorYm);
   const elapsed = dayOfMonthInYm(reference, options.ym);
-  // Daily-rate comparisons are too jumpy in the first days of the month.
+  // Too little of either month to compare in the first days.
   if (elapsed < minElapsedDays) return [];
 
   return rows
@@ -216,24 +230,26 @@ export function computeMonthOverMonthTrends(
       const prior = priorByCategory.get(row.categoryId);
       if (!prior || prior.spentCents <= 0) return null;
 
-      const currentDaily = row.spentCents / elapsed;
-      const priorDaily = prior.spentCents / priorDays;
-      if (priorDaily <= 0) return null;
-
-      const rateRatio = currentDaily / priorDaily;
+      const rateRatio = row.spentCents / prior.spentCents;
       if (rateRatio < rateThreshold) return null;
 
-      const pctFaster = Math.round((rateRatio - 1) * 100);
-      const priorPct = percentUsed(prior.spentCents, prior.limitCents || prior.spentCents);
-
+      const pctMore = Math.round((rateRatio - 1) * 100);
       return {
         categoryId: row.categoryId,
         categoryName: row.categoryName,
         paceRatio: rateRatio,
         projectedOverCents: 0,
-        message: `${row.categoryName} is spending ${pctFaster}% faster per day than last month (prior month ended at ${priorPct}% of budget).`,
+        message: `${row.categoryName} is at ${formatCurrency(row.spentCents, currency)} so far, ${pctMore}% more than by this day last month (${formatCurrency(prior.spentCents, currency)}).`,
       };
     })
     .filter((row): row is BudgetTrendAlert => row !== null)
     .sort((a, b) => b.paceRatio - a.paceRatio);
+}
+
+/**
+ * The last day of last month to count against this month's first `day` days: the same day, or
+ * all of last month on this month's last day, so month end compares with month end.
+ */
+export function priorMonthThroughDay(day: number, ym: string): number {
+  return day >= daysInMonthYm(ym) ? 31 : day;
 }

@@ -55,6 +55,8 @@ import {
   computeBudgetWarnings,
   computeMonthOverMonthTrends,
   computeOverBudgetTrends,
+  dayOfMonthInYm,
+  priorMonthThroughDay,
   type BudgetProgressInput,
 } from "@/lib/budget-alerts";
 import {
@@ -72,7 +74,7 @@ import {
   buildCumulativeSpendSeries,
   customRangeIsDaily,
 } from "@/lib/cumulative-spend";
-import { resolveExpectedPace } from "@/lib/expected-pace";
+import { billsInMonth, categoryBills, resolveExpectedPace } from "@/lib/expected-pace";
 import { loadPaceSources } from "@/lib/expected-pace-data";
 import { dateFromYmd, formatDateOnlyUtc, ymdFromDateUtc } from "@/lib/date-only";
 import { dayAfter } from "@/lib/date-range";
@@ -513,11 +515,14 @@ export default async function Home({ searchParams }: { searchParams: SearchParam
 
   let budgetProgressItems: BudgetProgressRow[];
   let totalBudgetCents: number;
+  // The month's rollover carry by category: the Budgets card's limits, and the expected line's.
+  let monthCarries: Map<string, number> | undefined;
 
   if (period.range === "month") {
     const activeBudgets = Array.from(selectActiveBudgetsByCategory(budgets, period.ym).values());
     const rolloverCarries = await loadRolloverCarries(prisma, user.id, homeCurrency, [period.ym], budgets);
-    budgetProgressItems = buildBudgetProgressRows(activeBudgets, spendByCategory, carriesForMonth(rolloverCarries, period.ym));
+    monthCarries = carriesForMonth(rolloverCarries, period.ym);
+    budgetProgressItems = buildBudgetProgressRows(activeBudgets, spendByCategory, monthCarries);
     totalBudgetCents = budgetProgressItems.reduce((sum, row) => sum + row.limitCents, 0);
   } else {
     // Year to date, a custom range or all of time: the budget in force each month it touches,
@@ -548,7 +553,12 @@ export default async function Home({ searchParams }: { searchParams: SearchParam
     }));
 
     budgetWarnings = computeBudgetWarnings(progressInputs, { ym: period.ym, reference: now, currency: homeCurrency });
-    budgetPaceTrends = computeOverBudgetTrends(progressInputs, { ym: period.ym, reference: now, currency: homeCurrency });
+    budgetPaceTrends = computeOverBudgetTrends(progressInputs, {
+      ym: period.ym,
+      reference: now,
+      currency: homeCurrency,
+      billsByCategory: categoryBills(billsInMonth(await paceSourcesPromise, period.ym)),
+    });
 
     const priorYm = shiftYm(period.ym, -1);
     const priorExpenses = await prisma.transaction.findMany({
@@ -563,8 +573,11 @@ export default async function Home({ searchParams }: { searchParams: SearchParam
       },
       include: { splitParts: true },
     });
+    // Last month up to the same day of the month, to set this month's spending so far against.
+    const priorThroughDay = priorMonthThroughDay(dayOfMonthInYm(now, period.ym), period.ym);
     const priorSpendByCategory = new Map<string, number>();
     for (const expense of priorExpenses) {
+      if (expense.date.getUTCDate() > priorThroughDay) continue;
       if (expense.splitParts.length > 0) {
         for (const part of expense.splitParts) {
           priorSpendByCategory.set(
@@ -603,6 +616,7 @@ export default async function Home({ searchParams }: { searchParams: SearchParam
     budgetMomTrends = computeMonthOverMonthTrends(progressInputs, priorByCategory, {
       ym: period.ym,
       reference: now,
+      currency: homeCurrency,
     });
   }
 
@@ -620,6 +634,7 @@ export default async function Home({ searchParams }: { searchParams: SearchParam
     byDay: period.range === "month",
     ym: period.ym,
     budgets,
+    carries: monthCarries,
     sources: await paceSourcesPromise,
     recentMonthlySpendCents: pastThreeMonthYms.map((ym) => spendByPastYm.get(ym) ?? 0),
   });

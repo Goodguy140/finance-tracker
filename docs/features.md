@@ -68,7 +68,9 @@ Card registry is `DASHBOARD_CARDS` in `src/lib/dashboard-layout/cards.ts`; per-c
   iPhone app's); the cumulative chart goes by day up to 62 days and by month past that
 - **Tag filter** (`?tag=`): `src/lib/tags.ts` (`resolveTagFilter`)
 - **Budget alerts bell** (warnings, over-budget pace, month-over-month trends, dismiss):
-  `budget-alerts-panel.tsx`, `src/lib/budget-alerts.ts`
+  `budget-alerts-panel.tsx`, `src/lib/budget-alerts.ts`. The pace counts the month's bills in a
+  category as known (`projectMonthEndCents` in `src/lib/expected-pace.ts`), and the month-over-month
+  trend sets spending so far against last month's by the same day
 - **Refresh banks** button in the Expense Log header (banks not checked in 15 min):
   `refresh-linked-accounts.tsx`, `src/lib/plaid/log-refresh.ts`
 - **Layout editing**: move cards, resize columns (24-unit grid, max 4 columns), stack cards as
@@ -100,7 +102,7 @@ Cards (`src/components/dashboard-cards/`), with their gear settings:
 | Income (`income`, conditional) `income-card.tsx`, `income-log.tsx` | list, edit, delete (with Undo); **Needs review** chip and filter for income nobody typed in (imports, recurring auto-posts, API posts) with "Mark N shown as reviewed" (`needs-review-filter.tsx`, shared with the Expense Log; `markTransactionsReviewedAction`); absent from a period with no income | density, list height |
 | Budgets (`budgets`) `budgets-card.tsx` | progress per category with "$X left" / "$X over" on each row and the total, days left in the current month, rollover (`src/lib/budget-rollover.ts`), reallocate (`budget-reallocate-dialog.tsx`), rows under category group headings with group totals, yearly budgets as sinking funds, each name opening its category trend page | per row, hide zero spend, period note |
 | Spending by category (`spending-by-category`) `spending-by-category-card.tsx`, `category-spend-pie.tsx` | pie with colors shared with the log (`src/lib/category-colors.ts`), optional savings slice (`src/lib/savings-transfers.ts`), clicking a category slice opens its trend page | chart height, slices shown, show savings, add up category groups |
-| Cumulative spending (`cumulative-spend`) `cumulative-spend-card.tsx`, `src/lib/cumulative-spend.ts` | running total, expected line, compare with last month / 3-month avg | chart height, expected line, compare with |
+| Cumulative spending (`cumulative-spend`) `cumulative-spend-card.tsx`, `src/lib/cumulative-spend.ts`, `src/lib/expected-pace.ts` | running total, expected line (bills, recurring and planned, step it up on their due day and are named in the tooltip; the rest of each budget, rollover carry included, is spread evenly; bills outside every budget are added; by month, each month's own budgets and bills), compare with last month / 3-month avg | chart height, expected line, compare with |
 | Recurring (`recurring`) `recurring-card.tsx`, `recurring-transactions-panel.tsx`, `recurring-rule-form.tsx` | rules due in the month as one summary line each (category · account · cadence · date), overdue carry ("Unposted since"), Post, with Skip/Edit/Disable/Remove behind the "⋯" button, auto-post, new/edit/pause/delete, recurring transfers (from/to account, `RecurringTransaction.transferAccountId`, kept out of income and bills), **twice a month** cadence (`SEMI_MONTHLY`: two days, default the 15th and last day, `anchorDay` + `secondAnchorDay`; optional move to the Friday before a weekend, `beforeWeekend`; every forecast, calendar and reminder follows it), a rule on an account in another currency shows its amount in that currency, cash-flow summary; `src/lib/recurring-transactions.ts`, `recurring-post.ts`, `recurring-skip.ts` (Post and Skip, shared with the phone) | cash-flow summary, rules shown |
 | Insights (`insights`) `insights-card.tsx` | count per section and the most pressing few, link to `/insights`; leaves out budget and money-owed insights, which this page already shows | insights shown |
 | Upcoming bills (`bills-forecast`) `bills-forecast-card.tsx`, `src/lib/bills-forecast.ts`, `bills-forecast-list.ts` (the list, shared with the phone) | bills and income due by day, running net; open one-off plans with a **Planned** chip, "Did this happen?" for plans past their date, **+ Plan** button (the phone's way to plan); recurring transfers (**Transfer**, from and to account) and each credit card's next payment by its due day (**Card payment**, balance owed and minimum; a card a recurring transfer pays is left to that transfer, `cardPaymentsDue` in `src/lib/credit-cards.ts`, shared with bill reminders), listed but kept out of the totals and running net; a subscription's **Decide by** date on its first charge | days ahead (30/60/90), show transfers and card payments |
@@ -220,7 +222,8 @@ Page: `src/app/reports/page.tsx`; data `src/lib/reports/*` (the page's figures w
 - **Merchant page** `/reports/merchant`: `src/app/reports/merchant/page.tsx`,
   `src/lib/reports/category-merchant-data.ts` (shared with the iPhone app)
 - **Category trend page** `/reports/category?id=`: one category's last 24 months by month
-  against its monthly budget (stepped line), this month, its pace to month end, the average of
+  against its monthly budget (stepped line), this month, its pace to month end (its bills this month
+  counted once, not as a daily rate), the average of
   up to 12 full months, top payees (linking to the merchant page), biggest purchases (split
   parts count), and a link to its transactions in `/search`. Income categories show income.
   Opened from category names in Reports' year over year, the Budgets card and the pie's
@@ -541,8 +544,9 @@ build).
   them (or pick one from the pills under it), as the website's phone carousel does: Spending by
   category (a Swift Charts donut with the dashboard's colours, groups added up and the tail rolled
   into Other categories as the card does, and Show savings) and Cumulative spending (running total
-  by day, the expected pace from budgets or the last 3 months, and Compare with: None / Last month /
-  3-month avg; a finger on it shows a day, and resting it first reads along the days without turning
+  by day, the expected pace from budgets or the last 3 months with bills stepping it up on their due
+  day, and Compare with: None / Last month / 3-month avg; a finger on it shows a day and the bills due
+  then, and resting it first reads along the days without turning
   the page). A category's row under the pie opens its category page (below). A third page is the
   dashboard's **Calendar** card: the month as a Sunday-first grid with each day's spending and
   income, dots for bills and pay still due (red while unposted, ringed for a plan, violet for

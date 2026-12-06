@@ -9,6 +9,7 @@ import {
   formatBudgetOverBudgetMessage,
   formatBudgetWarningMessage,
   percentUsed,
+  priorMonthThroughDay,
 } from "./budget-alerts";
 import { formatCurrency } from "./money";
 
@@ -130,10 +131,21 @@ describe("computeOverBudgetTrends", () => {
     ];
     expect(computeOverBudgetTrends(rows, { ym: "2025-05", reference: earlyMayRef })).toHaveLength(0);
   });
+
+  it("counts a bill paid early in the month as the month's bill, not as a daily rate", () => {
+    // Internet ($95, due the 3rd) and $40 of other spending by the 15th, in a $250 budget.
+    const rows = [{ categoryId: "c1", categoryName: "Utilities", spentCents: 13_500, limitCents: 25_000 }];
+    // As a straight line that is $279 by month end.
+    expect(computeOverBudgetTrends(rows, { ym: "2025-05", reference: mayRef })).toHaveLength(1);
+    // The bill once, and $40 in 15 days carried on: about $178.
+    const billsByCategory = new Map([["c1", [{ day: 3, cents: 9_500 }]]]);
+    expect(computeOverBudgetTrends(rows, { ym: "2025-05", reference: mayRef, billsByCategory })).toHaveLength(0);
+  });
 });
 
 describe("computeMonthOverMonthTrends", () => {
-  it("compares daily spend rate to prior month", () => {
+  it("compares spending so far with last month's by the same day", () => {
+    // Last month's spending through the 15th.
     const prior = new Map([
       ["c1", { categoryId: "c1", spentCents: 3100, limitCents: 10000 }],
     ]);
@@ -141,7 +153,15 @@ describe("computeMonthOverMonthTrends", () => {
       { categoryId: "c1", categoryName: "Dining", spentCents: 5000, limitCents: 10000 },
     ];
     const trends = computeMonthOverMonthTrends(rows, prior, { ym: "2025-05", reference: mayRef });
-    expect(trends.length).toBeGreaterThan(0);
+    expect(trends.map((t) => t.message)).toEqual([
+      `Dining is at ${formatCurrency(5000)} so far, 61% more than by this day last month (${formatCurrency(3100)}).`,
+    ]);
+    expect(computeMonthOverMonthTrends(rows, new Map([["c1", { ...prior.get("c1")!, spentCents: 4800 }]]), { ym: "2025-05", reference: mayRef })).toEqual([]);
+  });
+
+  it("sets this month's last day against all of last month", () => {
+    expect(priorMonthThroughDay(15, "2025-05")).toBe(15);
+    expect(priorMonthThroughDay(30, "2025-04")).toBe(31);
   });
 
   it("ignores categories already over budget", () => {

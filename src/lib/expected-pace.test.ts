@@ -87,6 +87,21 @@ describe("resolveExpectedPace", () => {
     expect(["2026-01", "2026-02", "2026-03"].map((ym) => pace?.monthTotalCents?.(ym))).toEqual([0, 110_000, 70_000]);
   });
 
+  it("takes a month's budgets with their rollover carry, as the Budgets card does", () => {
+    const budgets = [
+      { categoryId: "groceries", periodMonth: "2026-01", limitCents: 60_000 },
+      { categoryId: "dining", periodMonth: "2026-01", limitCents: 20_000 },
+    ];
+    const carries = new Map([
+      ["groceries", 6_000],
+      ["dining", -30_000],
+    ]);
+    const pace = resolveExpectedPace({ byDay: true, ym: "2026-02", budgets, carries, sources, recentMonthlySpendCents: [] });
+    // Groceries 66,000, Dining overspent past nothing, and the insurance bill outside both.
+    expect(pace?.month?.totalCents).toBe(66_000 + 0 + 50_000);
+    expect(pace?.basis).toBe("budgets");
+  });
+
   it("draws no line from bills alone, with neither budgets nor past spending", () => {
     expect(resolveExpectedPace({ byDay: true, ym: "2026-02", budgets: [], sources, recentMonthlySpendCents: [0, 0, 0] })).toBeNull();
   });

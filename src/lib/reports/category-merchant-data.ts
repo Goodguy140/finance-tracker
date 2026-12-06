@@ -1,5 +1,7 @@
 import { CategoryKind, type PrismaClient } from "@prisma/client";
-import { shiftYm, startOfMonthYm } from "@/lib/dashboard-period";
+import { endExclusiveOfMonthYm, shiftYm, startOfMonthYm } from "@/lib/dashboard-period";
+import { billsInMonth, categoryBills } from "@/lib/expected-pace";
+import { loadPaceSources } from "@/lib/expected-pace-data";
 import { homeCurrencyOf } from "@/lib/home-currency";
 import { currentYmdInTimeZone } from "@/lib/period-month";
 import { prisma as defaultDb } from "@/lib/prisma";
@@ -36,12 +38,16 @@ export async function loadCategoryTrend(
   const currency = homeCurrencyOf(user.countryCode);
   const todayYmd = currentYmdInTimeZone(user.timezone);
   const since = startOfMonthYm(shiftYm(todayYmd.slice(0, 7), -(TREND_MONTHS - 1)));
-  const [txs, budgets] = await Promise.all([
+  const kind = category.kind === CategoryKind.INCOME ? "INCOME" : "EXPENSE";
+  const ym = todayYmd.slice(0, 7);
+  const [txs, budgets, paceSources] = await Promise.all([
     loadReportTxs(user.id, since, currency),
     db.budget.findMany({ where: { userId: user.id, categoryId: category.id }, select: { periodMonth: true, limitCents: true } }),
+    // This month's bills, which "On pace for" counts as known; income has none.
+    kind === "EXPENSE" ? loadPaceSources(user.id, currency, { gte: startOfMonthYm(ym), lt: endExclusiveOfMonthYm(ym) }, db) : null,
   ]);
-  const kind = category.kind === CategoryKind.INCOME ? "INCOME" : "EXPENSE";
-  return { category, currency, trend: categoryTrend({ txs, categoryId: category.id, kind, budgets, todayYmd }) };
+  const bills = paceSources ? categoryBills(billsInMonth(paceSources, ym)).get(category.id) : undefined;
+  return { category, currency, trend: categoryTrend({ txs, categoryId: category.id, kind, budgets, bills, todayYmd }) };
 }
 
 /** Everything from one payee, by the key the reports gave it, across all history; null when nothing matches. */

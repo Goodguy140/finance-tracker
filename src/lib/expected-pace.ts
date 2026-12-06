@@ -157,32 +157,76 @@ export type ExpectedPace = {
 /**
  * The expected line for the dashboard's period, as the website's card and the phone's chart both
  * draw it. The basis is decided by the month shown (`ym`): its budgets if it has any, else the
- * average of `recentMonthlySpendCents`, else no line. Shown by month, each month is expected to
- * cost what its own budgets and bills say, as the Budgets card adds up a range.
+ * average of `recentMonthlySpendCents`, else no line. A month shown day by day takes each budget
+ * as the Budgets card judges it, rollover carry included. Shown by month, each month is expected
+ * to cost what its own budgets and bills say, as the Budgets card adds up a range (no rollover).
  */
 export function resolveExpectedPace(input: {
   /** A month shown day by day, or months as buckets. */
   byDay: boolean;
   ym: string;
   budgets: readonly { categoryId: string; periodMonth: string; limitCents: number }[];
+  /** Rollover carried into `ym` by category (`carriesForMonth`); a month shown day by day only. */
+  carries?: ReadonlyMap<string, number>;
   sources: PaceSources;
   /** Spend in each of the three months before `ym`, for a user without budgets. */
   recentMonthlySpendCents: readonly number[];
 }): ExpectedPace | null {
   const budgetsNow = monthlyBudgetsFor(input.budgets, input.ym);
-  const monthly = resolveMonthlyExpected(
-    Array.from(budgetsNow.values()).reduce((sum, cents) => sum + cents, 0),
-    input.recentMonthlySpendCents,
-  );
+  // Budgets as set decide the basis; a carry only changes how much each one holds.
+  const budgetedCents = Array.from(budgetsNow.values()).reduce((sum, cents) => sum + cents, 0);
+  if (input.byDay && input.carries) {
+    // A carry can be negative (overspent last month); a budget below nothing expects nothing.
+    for (const [categoryId, limitCents] of budgetsNow) {
+      budgetsNow.set(categoryId, Math.max(0, limitCents + (input.carries.get(categoryId) ?? 0)));
+    }
+  }
+  const monthly = resolveMonthlyExpected(budgetedCents, input.recentMonthlySpendCents);
   if (!monthly) return null;
   const averageCents = monthly.basis === "average" ? monthly.cents : null;
   const forMonth = (ym: string) =>
     expectMonth({
       ym,
-      budgets: averageCents === null ? monthlyBudgetsFor(input.budgets, ym) : new Map(),
+      budgets: averageCents !== null ? new Map() : ym === input.ym ? budgetsNow : monthlyBudgetsFor(input.budgets, ym),
       bills: billsInMonth(input.sources, ym),
       averageCents,
     });
   if (input.byDay) return { basis: monthly.basis, month: forMonth(input.ym) };
   return { basis: monthly.basis, monthTotalCents: (ym) => forMonth(ym).totalCents };
+}
+
+/** A bill as one category's pace takes it: its day of the month and amount. */
+export type CategoryBill = { day: number; cents: number };
+
+/** A month's bills by category, for the per-category pace (`projectMonthEndCents`). */
+export function categoryBills(bills: readonly PaceBill[]): Map<string, CategoryBill[]> {
+  const byCategory = new Map<string, CategoryBill[]>();
+  for (const bill of bills) {
+    const list = byCategory.get(bill.categoryId) ?? [];
+    list.push({ day: Number(bill.dateYmd.slice(8, 10)), cents: bill.cents });
+    byCategory.set(bill.categoryId, list);
+  }
+  return byCategory;
+}
+
+/**
+ * Where one category's month ends at its rate so far, its bills counted as known: the month's
+ * bills, plus what else was spent by `day` carried on at the same daily rate. Without bills it is
+ * the plain straight line (spent ÷ days so far × days in the month). So rent paid on the 1st reads
+ * as rent, not as rent every day of the month.
+ *
+ * What is spent beyond the bills due so far is the rest of the spending; a bill paid early is
+ * counted in it until its day comes, which errs towards a warning rather than away from one.
+ */
+export function projectMonthEndCents(input: {
+  spentCents: number;
+  bills?: readonly CategoryBill[];
+  day: number;
+  daysInMonth: number;
+}): number {
+  const bills = input.bills ?? [];
+  const billsCents = bills.reduce((sum, bill) => sum + bill.cents, 0);
+  const dueCents = bills.filter((bill) => bill.day <= input.day).reduce((sum, bill) => sum + bill.cents, 0);
+  const restCents = Math.max(0, input.spentCents - dueCents);
+  return billsCents + Math.round((restCents / input.day) * input.daysInMonth);
 }

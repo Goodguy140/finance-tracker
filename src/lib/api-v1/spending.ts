@@ -1,5 +1,6 @@
 import { TransactionType } from "@prisma/client";
-import { computeSpendByCategory } from "@/lib/budget-progress";
+import { carriesForMonth, computeSpendByCategory } from "@/lib/budget-progress";
+import { loadRolloverCarries } from "@/lib/budget-rollover";
 import { assignCategoryColors, SAVINGS_SLICE_COLOR } from "@/lib/category-colors";
 import { hasGroups, mergeSlicesByGroup } from "@/lib/category-groups";
 import { buildCategoryPieSlices, collapseToMaxSlices } from "@/lib/category-pie";
@@ -74,6 +75,8 @@ export type AppSpendingInput = {
   pastExpenses: readonly { date: Date; amountCents: number }[];
   /** Every monthly budget the user has set; each month takes the ones in force for it. */
   budgets: readonly { categoryId: string; periodMonth: string; limitCents: number }[];
+  /** Rollover carried into the month by category, as the Budgets card adds it; a month view only. */
+  carries?: ReadonlyMap<string, number>;
   /** The recurring and planned expenses the expected line places on their due days. */
   paceSources: PaceSources;
   categories: readonly { id: string; name: string; groupName: string | null; createdAt: Date }[];
@@ -112,6 +115,7 @@ export function buildAppSpending(input: AppSpendingInput) {
         byDay: isMonth,
         ym,
         budgets: input.budgets,
+        carries: input.carries,
         sources: input.paceSources,
         recentMonthlySpendCents: getPastMonthYmsBefore(ym, 3).map((pastYm) => spendByPastYm.get(pastYm) ?? 0),
       })
@@ -231,6 +235,10 @@ export async function loadAppSpending(
     loadPaceSources(user.id, currency, period.range === "month" ? { gte: monthStart, lt: endExclusiveOfMonthYm(ym) } : { lt: endExclusiveOfMonthYm(ym) }),
   ]);
   const settings = resolveSpendingSettings(layoutJson, choice);
+  const carries =
+    period.range === "month" && settings.showExpectedLine
+      ? carriesForMonth(await loadRolloverCarries(prisma, user.id, currency, [ym], budgets), ym)
+      : undefined;
   let savings: AppSpendingInput["savings"] = null;
   if (settings.showSavings) {
     const transfers = await loadSavingsTransfers(user.id, range.gte, currency);
@@ -244,6 +252,7 @@ export async function loadAppSpending(
     expenses,
     pastExpenses,
     budgets,
+    carries,
     paceSources,
     categories,
     settings,
