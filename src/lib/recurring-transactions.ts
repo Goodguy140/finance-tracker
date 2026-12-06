@@ -228,6 +228,70 @@ export function recurringOccurrenceInMonth(
   return occurrenceYmd.slice(0, 7) === ym ? occurrence : null;
 }
 
+const MONTHS_BETWEEN: Partial<Record<RecurringCadence, number>> = { MONTHLY: 1, QUARTERLY: 3, YEARLY: 12, BIENNIAL: 24 };
+const DAYS_BETWEEN: Partial<Record<RecurringCadence, number>> = { WEEKLY: 7, BIWEEKLY: 14 };
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Every date the rule's schedule puts in month `ym`, whether posted, skipped or still to come.
+ *
+ * Unlike `recurringOccurrenceInMonth`, which follows what is outstanding, this is the calendar a
+ * rule keeps: posting rent on the 1st moves the rule on to next month, but the 1st is still the day
+ * this month's rent was due. Worked out from `nextExpectedDate` in both directions, so it lands on
+ * the same days `advanceRecurringDate` would. Nothing after `endDate`.
+ */
+export function scheduledOccurrencesInMonth(
+  rule: Pick<RecurringForecastRule, "cadence" | "nextExpectedDate" | "anchorDay" | "secondAnchorDay" | "beforeWeekend" | "endDate">,
+  ym: string,
+): Date[] {
+  const anchor = recurringAnchor(rule);
+  const monthStart = dateFromYmd(`${ym}-01`);
+  const nextMonthStartYmd = `${shiftYm(ym, 1)}-01`;
+  const endYmd = rule.endDate ? ymdFromDateUtc(rule.endDate) : null;
+  const inMonth = (date: Date) => {
+    const ymd = ymdFromDateUtc(date);
+    return ymd.slice(0, 7) === ym && (endYmd === null || ymd <= endYmd);
+  };
+
+  const everyMonths = MONTHS_BETWEEN[rule.cadence];
+  if (everyMonths !== undefined) {
+    const [y, m] = ym.split("-").map(Number);
+    const monthsAway = (y - rule.nextExpectedDate.getUTCFullYear()) * 12 + (m - 1 - rule.nextExpectedDate.getUTCMonth());
+    if (((monthsAway % everyMonths) + everyMonths) % everyMonths !== 0) return [];
+    const date = addUtcMonths(monthStart, 0, dayOfMonthAnchor(anchor));
+    return inMonth(date) ? [date] : [];
+  }
+
+  const everyDays = DAYS_BETWEEN[rule.cadence];
+  if (everyDays !== undefined) {
+    const step = everyDays * DAY_MS;
+    const next = rule.nextExpectedDate.getTime();
+    // The first date on or after the 1st: stepped back from the outstanding one, or on from it.
+    let at =
+      next >= monthStart.getTime()
+        ? next - Math.floor((next - monthStart.getTime()) / step) * step
+        : advanceRecurringDateOnOrAfter(rule.nextExpectedDate, rule.cadence, monthStart).getTime();
+    const dates: Date[] = [];
+    for (; ymdFromDateUtc(new Date(at)) < nextMonthStartYmd; at += step) {
+      if (inMonth(new Date(at))) dates.push(new Date(at));
+    }
+    return dates;
+  }
+
+  // Twice a month: the month's two days, and the next month's first when moving it off a weekend
+  // brings it back into this one (the 1st on a Saturday is paid on the Friday before).
+  const days = semiMonthlyDaysOf(anchor);
+  const dates: Date[] = [];
+  for (const months of [0, 1]) {
+    for (const day of [days.day, days.secondDay]) {
+      const nominal = addUtcMonths(monthStart, months, day);
+      const date = days.beforeWeekend ? fridayBeforeWeekend(nominal) : nominal;
+      if (inMonth(date)) dates.push(date);
+    }
+  }
+  return dates.sort((a, b) => a.getTime() - b.getTime());
+}
+
 /**
  * Whether `expectedDate` is an occurrence of the rule on or after its outstanding one:
  * `nextExpectedDate` itself, or a later date its cadence lands on. Posting or skipping a

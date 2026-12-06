@@ -71,8 +71,9 @@ import {
   buildComparisonPace,
   buildCumulativeSpendSeries,
   customRangeIsDaily,
-  resolveMonthlyExpected,
 } from "@/lib/cumulative-spend";
+import { resolveExpectedPace } from "@/lib/expected-pace";
+import { loadPaceSources } from "@/lib/expected-pace-data";
 import { dateFromYmd, formatDateOnlyUtc, ymdFromDateUtc } from "@/lib/date-only";
 import { dayAfter } from "@/lib/date-range";
 import { formatAccountTypeLabel } from "@/lib/account-type-labels";
@@ -256,6 +257,19 @@ export default async function Home({ searchParams }: { searchParams: SearchParam
   // hidden from the "add" pickers to keep the list focused on what's actually in use.
   const categoryUsageCutoff = new Date(now);
   categoryUsageCutoff.setMonth(categoryUsageCutoff.getMonth() - 3);
+
+  // The bills the cumulative chart's expected line steps up on: the month's, or every month up to it.
+  const paceSourcesPromise = loadPaceSources(
+    user.id,
+    homeCurrency,
+    period.range === "month"
+      ? { gte: startOfMonthYm(period.ym), lt: endExclusiveOfMonthYm(period.ym) }
+      : { lt: endExclusiveOfMonthYm(period.ym) },
+  ).catch((err) => {
+    // Without them the line still runs, spread evenly as it did before bills were placed on it.
+    console.error("[cumulative-spend] loading bills failed", err);
+    return { rules: [], plans: [] };
+  });
 
   const reviewQueueWhere = { userId: user.id, status: PlaidStagedStatus.NEEDS_REVIEW, ...transactionDateFilter };
   const reviewQueueLimit = parseReviewQueueLimit(sp.queue);
@@ -596,21 +610,19 @@ export default async function Home({ searchParams }: { searchParams: SearchParam
 
   const cumulativeSpendGranularity =
     period.range === "month" || (period.custom && customRangeIsDaily(period.custom)) ? ("day" as const) : ("month" as const);
-  // One month's worth of budget, whatever the selected range: the YTD and lifetime totals
-  // sum many months and would overstate a per-month baseline.
-  const budgetedMonthlyCents = Array.from(selectActiveBudgetsByCategory(budgets, period.ym).values()).reduce(
-    (sum, budget) => sum + budget.limitCents,
-    0,
-  );
   const spendByPastYm = new Map<string, number>();
   for (const txn of pastExpenseTransactions) {
     const ym = ymdFromDateUtc(txn.date).slice(0, 7);
     spendByPastYm.set(ym, (spendByPastYm.get(ym) ?? 0) + txn.amountCents);
   }
-  const monthlyExpected = resolveMonthlyExpected(
-    budgetedMonthlyCents,
-    pastThreeMonthYms.map((ym) => spendByPastYm.get(ym) ?? 0),
-  );
+  // Bills on their due days and the rest of the budgets spread evenly; the phone's chart draws the same (`src/lib/api-v1/spending.ts`).
+  const expectedPace = resolveExpectedPace({
+    byDay: period.range === "month",
+    ym: period.ym,
+    budgets,
+    sources: await paceSourcesPromise,
+    recentMonthlySpendCents: pastThreeMonthYms.map((ym) => spendByPastYm.get(ym) ?? 0),
+  });
 
   const categoryColors = assignCategoryColors(categories);
   const knownCategoryIds = new Set(categories.map((c) => c.id));
@@ -869,7 +881,7 @@ export default async function Home({ searchParams }: { searchParams: SearchParam
     ym: period.ym,
     custom: period.custom,
     todayYmd: currentYmdInTimeZone(user.timezone, now),
-    monthlyExpected,
+    expected: expectedPace,
     comparisonPace,
   });
   const insights = await insightsPromise;
@@ -1062,7 +1074,7 @@ export default async function Home({ searchParams }: { searchParams: SearchParam
           periodDescription={periodDescription}
           points={cumulativeSpendPoints}
           granularity={cumulativeSpendGranularity}
-          expectedBasis={monthlyExpected?.basis ?? null}
+          expectedBasis={expectedPace?.basis ?? null}
           chartHeight={cardSettings["cumulative-spend"]?.chartHeight}
           showExpectedLine={cardSettings["cumulative-spend"]?.showExpectedLine}
           comparison={comparisonPace ? cumulativeComparison : "none"}

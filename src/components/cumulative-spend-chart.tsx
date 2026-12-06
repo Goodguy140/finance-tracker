@@ -61,6 +61,13 @@ function buildTooltip(
             ) : null}
           </p>
         ) : null}
+        {row.expectedCents !== null
+          ? row.expectedBills.map((bill, index) => (
+              <p key={index} className="tabular-nums text-indigo-200/80">
+                {bill.name} {formatCurrency(bill.cents)} due
+              </p>
+            ))
+          : null}
         {comparisonLabel && row.comparisonCents !== null ? (
           <p className="tabular-nums text-amber-200/90">
             {formatCurrency(row.comparisonCents)} {comparisonLabel.toLowerCase()}

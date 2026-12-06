@@ -54,6 +54,8 @@ export function CumulativeSpendCardBody({
 }: CumulativeSpendCardProps) {
   const { totalCents, gapCents, comparisonGapCents } = summarizeCumulativeSpend(points);
   const basis = showExpectedLine ? expectedBasis : null;
+  // Say so when bills shape the line, so its steps are not a mystery.
+  const withBills = points.some((point) => point.expectedBills.length > 0);
   const compared = comparison === "none" ? null : COMPARISON_LABEL[comparison];
 
   return (
@@ -102,6 +104,7 @@ export function CumulativeSpendCardBody({
             <span className="inline-flex items-center gap-1.5">
               <span className="h-0 w-4 border-t-2 border-dashed border-indigo-400/70" aria-hidden />
               Expected pace from {EXPECTED_SOURCE_LABEL[basis]}
+              {withBills ? " and bills" : ""}
             </span>
           ) : null}
         </div>
