@@ -1,6 +1,9 @@
 import { TransactionType } from "@prisma/client";
 import { cache } from "react";
 import { buildMonthlyBudgetProgress } from "@/lib/budget-progress";
+import { endExclusiveOfMonthYm, startOfMonthYm } from "@/lib/dashboard-period";
+import { billsInMonth, categoryBills } from "@/lib/expected-pace";
+import { loadPaceSources } from "@/lib/expected-pace-data";
 import { roomFlowsFromData } from "@/lib/contribution-room";
 import { loadContributionRoomData } from "@/lib/contribution-room-data";
 import { loadFinancialScore } from "@/lib/financial-score-data";
@@ -118,6 +121,8 @@ export const loadInsights = cache(async (
             where: { userId, archived: false, currency, type: "CREDIT_CARD", paymentDueDay: { not: null } },
             select: { id: true, name: true, paymentDueDay: true, minimumPaymentCents: true },
           }),
+          // This month's bills, so a budget's pace counts rent on the 1st as rent and not as a daily rate.
+          loadPaceSources(userId, currency, { gte: startOfMonthYm(ym), lt: endExclusiveOfMonthYm(ym) }),
         ]),
     // Money owed back, registered-account room (Canada only) and savings goals.
     tagId
@@ -198,6 +203,7 @@ export const loadInsights = cache(async (
       ? projectBalances({ accounts: ahead[0].accounts, ...ahead[1], todayYmd: now.toISOString().slice(0, 10), currentYm: ym })
       : null,
     budgetProgress: ahead ? ahead[2].budgets : null,
+    budgetBills: ahead ? categoryBills(billsInMonth(ahead[4], ym)) : null,
     cards: ahead ? ahead[3].map((card) => ({ ...card, owed: latestBalance.get(card.id) ?? null })) : null,
     score: financial?.score ?? null,
     owed: standing

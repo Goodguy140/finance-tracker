@@ -9,6 +9,7 @@ import {
   dashedSegments,
   dayIndexAt,
   dayDetail,
+  expectedLegend,
   dayTicks,
   expectedGapLine,
   linePoints,
@@ -115,6 +116,15 @@ describe('what the cumulative card says', () => {
       lines: ['Nov 3', '−$5.00 that day', '$60.00 expected', '$30.00 last month'],
     });
     expect(dayDetail(spending(), 3)).toEqual({ total: 'Not yet', lines: ['Nov 4', '$80.00 expected'] });
+  });
+
+  it('names the bills due on a picked day, and says the line has bills in it', () => {
+    const base = spending();
+    expect(expectedLegend(base)).toBe('Expected pace from your budgets');
+    const days = base.cumulative.days.map((day, index) => (index === 1 ? { ...day, bills: [{ name: 'Rent', cents: 1_500 }] } : day));
+    const withRent = spending({}, { days });
+    expect(dayDetail(withRent, 1)?.lines).toEqual(['Nov 2', '$40.00 expected', 'Rent $15.00 due']);
+    expect(expectedLegend(withRent)).toBe('Expected pace from your budgets and bills');
   });
 });
 

@@ -30,7 +30,8 @@ function input(overrides: Partial<AppSpendingInput> = {}): AppSpendingInput {
     currency: "CAD",
     expenses: [expense("2026-11-02", 3_000), expense("2026-11-05", 7_000, "dining"), expense("2026-11-09", 2_000, "gas")],
     pastExpenses: [],
-    budgetedMonthlyCents: 60_000,
+    budgets: [{ categoryId: "groceries", periodMonth: "2026-01", limitCents: 60_000 }],
+    paceSources: { rules: [], plans: [] },
     categories,
     settings,
     savings: null,
@@ -42,11 +43,33 @@ describe("buildAppSpending: cumulative spending", () => {
   it("runs the total to today, leaves later days empty, and measures it against the budgets' pace", () => {
     const { cumulative } = buildAppSpending(input());
     expect(cumulative.days).toHaveLength(30);
-    expect(cumulative.days[4]).toEqual({ day: 5, label: "5", fullLabel: "Nov 5", spentCents: 7_000, totalCents: 10_000, expectedCents: 10_000, comparisonCents: null });
+    expect(cumulative.days[4]).toEqual({ day: 5, label: "5", fullLabel: "Nov 5", spentCents: 7_000, totalCents: 10_000, expectedCents: 10_000, bills: [], comparisonCents: null });
     expect(cumulative.days[9].totalCents).toBe(12_000);
     expect(cumulative.days[10].totalCents).toBeNull();
     // A month's budgets spread over 30 days: 20,000 by the 10th, so 8,000 under.
     expect(cumulative).toMatchObject({ totalCents: 12_000, expectedBasis: "budgets", expectedGapCents: -8_000, comparisonGapCents: null });
+  });
+
+  it("steps the expected line up on a bill's due day, and names the bill on that day", () => {
+    const rent = {
+      name: "Rent",
+      amountCents: 30_000,
+      categoryId: "groceries",
+      cadence: "MONTHLY" as const,
+      // Paid on the 1st, so the rule already waits on December.
+      nextExpectedDate: dateFromYmd("2026-12-01"),
+      anchorDay: 1,
+      secondAnchorDay: null,
+      beforeWeekend: false,
+      endDate: null,
+      createdAt: created,
+    };
+    const { cumulative } = buildAppSpending(input({ paceSources: { rules: [rent], plans: [] } }));
+    // The bill takes 30,000 of the 60,000 budget to the 1st; the other 30,000 spreads at 1,000 a day.
+    expect(cumulative.days[0]).toMatchObject({ expectedCents: 31_000, bills: [{ name: "Rent", cents: 30_000 }] });
+    expect(cumulative.days[9]).toMatchObject({ expectedCents: 40_000, bills: [] });
+    expect(cumulative.days[29].expectedCents).toBe(60_000);
+    expect(cumulative.expectedGapCents).toBe(12_000 - 40_000);
   });
 
   it("draws last month by day of month when asked, and nothing when the card's expected line is off", () => {

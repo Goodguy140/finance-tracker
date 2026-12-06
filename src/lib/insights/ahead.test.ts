@@ -73,6 +73,12 @@ describe("budget pace", () => {
   it("says nothing of a budget on track", () => {
     expect(run({ budgets: row(10_000) })).toEqual([]);
   });
+
+  it("counts the month's bills as known rather than as a rate", () => {
+    // $250 of the $290 is a bill on the 2nd; $40 more in 25 days ends the month near $298.
+    const budgetBills = new Map([["dining", [{ day: 2, cents: 25_000 }]]]);
+    expect(run({ budgets: row(29_000), budgetBills }).map((i) => i.key)).toEqual(["ahead:budget:dining:2026-09:nearly"]);
+  });
 });
 
 describe("yearly renewals", () => {

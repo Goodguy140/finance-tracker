@@ -49,9 +49,12 @@ export function comparisonLegend(compareWith: SpendingComparison): string | null
   return compareWith === 'none' ? null : COMPARISON_NAME[compareWith].legend;
 }
 
-export function expectedLegend(basis: Spending['cumulative']['expectedBasis']): string | null {
-  if (basis === 'budgets') return 'Expected pace from your budgets';
-  if (basis === 'average') return 'Expected pace from your last 3 months';
+/** The expected line's name, as the website's card gives it: "and bills" once bills step it up. */
+export function expectedLegend(data: Spending): string | null {
+  const { expectedBasis, days } = data.cumulative;
+  const withBills = days.some((day) => (day.bills?.length ?? 0) > 0) ? ' and bills' : '';
+  if (expectedBasis === 'budgets') return `Expected pace from your budgets${withBills}`;
+  if (expectedBasis === 'average') return `Expected pace from your last 3 months${withBills}`;
   return null;
 }
 
@@ -89,7 +92,10 @@ export function dayDetail(data: Spending, index: number): { total: string; lines
   const byMonth = data.cumulative.granularity === 'month';
   const lines = [day.fullLabel && isRangeData(data) ? day.fullLabel : dayLabel(data.month, day.day)];
   if (day.spentCents !== 0) lines.push(`${day.spentCents > 0 ? '+' : '−'}${money(Math.abs(day.spentCents))} that ${byMonth ? 'month' : 'day'}`);
-  if (day.expectedCents !== null) lines.push(`${money(day.expectedCents)} expected`);
+  if (day.expectedCents !== null) {
+    lines.push(`${money(day.expectedCents)} expected`);
+    for (const bill of day.bills ?? []) lines.push(`${bill.name} ${money(bill.cents)} due`);
+  }
   const legend = comparisonLegend(data.compareWith);
   if (legend && day.comparisonCents !== null) lines.push(`${money(day.comparisonCents)} ${legend.toLowerCase()}`);
   return { total: day.totalCents === null ? 'Not yet' : money(day.totalCents), lines };

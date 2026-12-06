@@ -3,11 +3,16 @@ import {
   buildComparisonPace,
   buildCumulativeSpendSeries,
   comparisonMonthYms,
-  resolveMonthlyExpected,
   summarizeCumulativeSpend,
 } from "./cumulative-spend";
+import { expectMonth, resolveMonthlyExpected, type ExpectedPace, type ExpectedSpendBasis } from "./expected-pace";
 
 const utc = (y: number, m: number, d: number) => new Date(Date.UTC(y, m - 1, d));
+
+/** A month expected to cost `cents`, spread evenly: one budget, no bills. */
+function evenly(ym: string, cents: number, basis: ExpectedSpendBasis = "budgets"): ExpectedPace {
+  return { basis, month: expectMonth({ ym, budgets: new Map([["any", cents]]), bills: [] }) };
+}
 
 describe("buildCumulativeSpendSeries", () => {
   it("accumulates day by day and keeps empty days on the axis", () => {
@@ -30,7 +35,7 @@ describe("buildCumulativeSpendSeries", () => {
       range: "month",
       ym: "2026-03",
       todayYmd: "2026-03-05",
-      monthlyExpected: { cents: 31_000, basis: "budgets" },
+      expected: evenly("2026-03", 31_000),
     });
 
     expect(series).toHaveLength(31);
@@ -163,7 +168,7 @@ describe("buildCumulativeSpendSeries expected baseline", () => {
       range: "month",
       ym: "2026-04", // 30 days
       todayYmd: "2026-04-30",
-      monthlyExpected: { cents: 30_000, basis: "budgets" },
+      expected: evenly("2026-04", 30_000),
     });
 
     expect(series[0].expectedCents).toBe(1_000);
@@ -177,7 +182,7 @@ describe("buildCumulativeSpendSeries expected baseline", () => {
       range: "month",
       ym: "2026-04",
       todayYmd: "2026-04-10",
-      monthlyExpected: { cents: 30_000, basis: "budgets" },
+      expected: evenly("2026-04", 30_000),
     });
 
     expect(series).toHaveLength(30);
@@ -191,7 +196,7 @@ describe("buildCumulativeSpendSeries expected baseline", () => {
       range: "ytd",
       ym: "2026-03",
       todayYmd: "2026-03-15",
-      monthlyExpected: { cents: 20_000, basis: "average" },
+      expected: { basis: "average", monthTotalCents: () => 20_000 },
     });
 
     expect(series.map((p) => p.expectedCents)).toEqual([20_000, 40_000, 60_000]);
@@ -214,7 +219,7 @@ describe("summarizeCumulativeSpend", () => {
       range: "month",
       ym: "2026-04", // 30 days
       todayYmd: "2026-04-10",
-      monthlyExpected: { cents: 30_000, basis: "budgets" },
+      expected: evenly("2026-04", 30_000),
     });
 
     // Day 10 of 30 expects 10_000, not the whole month's 30_000.

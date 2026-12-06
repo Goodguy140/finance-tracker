@@ -5,6 +5,7 @@ import {
   type BudgetProgressInput,
 } from "@/lib/budget-alerts";
 import { cardsDueWithin, type CardTerms } from "@/lib/credit-cards";
+import type { CategoryBill } from "@/lib/expected-pace";
 import type { ProjectedBalances } from "@/lib/projected-balances";
 import type { Insight, InsightRecurringRule } from "./types";
 import { DAY_MS, type MoneyFormatter } from "./util";
@@ -21,6 +22,8 @@ export type AheadInput = {
   projection: ProjectedBalances | null;
   /** This month's budget progress; null under a tag filter. */
   budgets: BudgetProgressInput[] | null;
+  /** This month's bills by category, which a budget's pace counts as known; left out, none. */
+  budgetBills?: ReadonlyMap<string, readonly CategoryBill[]> | null;
   rules: InsightRecurringRule[];
   /** Credit cards with a due day; null or left out says nothing about card payments. */
   cards?: CardTerms[] | null;
@@ -104,14 +107,16 @@ function cardPayments({ cards, now, fmt }: AheadInput): Insight[] {
  * This month's budgets, as the dashboard's budget alerts see them: one insight per category,
  * the most serious of over budget, on pace to go over, or nearly used.
  */
-function budgetPace({ budgets, now, fmt }: AheadInput): Insight[] {
+function budgetPace({ budgets, budgetBills, now, fmt }: AheadInput): Insight[] {
   if (!budgets?.length) return [];
   const ym = now.toISOString().slice(0, 7);
   const daysLeft = daysLeftInMonthYm(now, ym);
   const month = longMonth.format(now);
   const left = `${daysLeft} day${daysLeft === 1 ? "" : "s"} left in ${month}`;
   const warnings = new Map(computeBudgetWarnings(budgets, { ym, reference: now }).map((w) => [w.categoryId, w]));
-  const trends = new Map(computeOverBudgetTrends(budgets, { ym, reference: now }).map((t) => [t.categoryId, t]));
+  const trends = new Map(
+    computeOverBudgetTrends(budgets, { ym, reference: now, billsByCategory: budgetBills ?? undefined }).map((t) => [t.categoryId, t]),
+  );
   return budgets.flatMap((row): Insight[] => {
     const base = { section: "ahead" as const, evidenceTxIds: [], action: BUDGET_LINK };
     const spent = `${fmt(row.spentCents)} of ${fmt(row.limitCents)} spent`;

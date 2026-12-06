@@ -3,6 +3,9 @@ import {
   formatYmShortLabel,
   shiftYm,
 } from "@/lib/dashboard-period";
+import type { ExpectedBill, ExpectedPace } from "@/lib/expected-pace";
+
+export type { ExpectedSpendBasis } from "@/lib/expected-pace";
 
 /** One x-axis bucket of the cumulative spend curve. */
 export type CumulativeSpendPoint = {
@@ -16,18 +19,11 @@ export type CumulativeSpendPoint = {
   cumulativeCents: number | null;
   /** Running total the period was expected to reach by this bucket; null when nothing predicts it. */
   expectedCents: number | null;
+  /** The bills that lift the expected line on this day; month view only, empty otherwise. */
+  expectedBills: ExpectedBill[];
   /** Earlier months' running total by the same day of month; null when no comparison is drawn. */
   comparisonCents: number | null;
 };
-
-/** Where the expected line came from, so the card can say so. */
-export type ExpectedSpendBasis = "budgets" | "average";
-
-export type MonthlyExpected = {
-  /** Expected spend for one whole month. */
-  cents: number;
-  basis: ExpectedSpendBasis;
-} | null;
 
 type SpendRow = { date: Date; amountCents: number };
 
@@ -39,8 +35,8 @@ type SeriesOptions = {
   ym: string;
   /** Today in the user's timezone (`YYYY-MM-DD`); ends the actual-spend run. */
   todayYmd: string;
-  /** Expected spend for one month, spread evenly across the buckets; omitted for no baseline. */
-  monthlyExpected?: MonthlyExpected;
+  /** The expected line (`resolveExpectedPace`); omitted for none. */
+  expected?: ExpectedPace | null;
   /** Running totals from `buildComparisonPace`, one per day of the month; month view only. */
   comparisonPace?: readonly number[] | null;
 };
@@ -55,26 +51,6 @@ export function comparisonMonthYms(comparison: CumulativeComparison, ym: string)
 }
 
 /**
- * What one month of spending is expected to come to.
- *
- * Budgets win when they exist — they are a deliberate statement of intent, where the
- * trailing average only restates habit. Months with no spend at all still count toward
- * that average: a quiet month is information, and dropping it would bias the baseline
- * upward. A user with neither budgets nor history gets no baseline rather than a zero
- * one, so the chart omits the comparison instead of implying a target of nothing.
- */
-export function resolveMonthlyExpected(
-  budgetedMonthlyCents: number,
-  recentMonthlySpendCents: readonly number[],
-): MonthlyExpected {
-  if (budgetedMonthlyCents > 0) return { cents: budgetedMonthlyCents, basis: "budgets" };
-  if (recentMonthlySpendCents.length === 0) return null;
-  const sum = recentMonthlySpendCents.reduce((total, cents) => total + cents, 0);
-  if (sum <= 0) return null;
-  return { cents: Math.round(sum / recentMonthlySpendCents.length), basis: "average" };
-}
-
-/**
  * Earlier months' running spend for `comparison`, lined up by day of month against the
  * viewed month `ym`, and averaged when there are several.
  *
@@ -83,7 +59,7 @@ export function resolveMonthlyExpected(
  * already ended holds its final total across the days it does not have. A longer month's
  * extra days fold into the viewed month's last day, so the line still ends on each month's
  * whole total and month end compares with month end. Months with no spend count as zero, as
- * in `resolveMonthlyExpected`; with no spend in any of them there is nothing to draw.
+ * in `resolveMonthlyExpected` (`src/lib/expected-pace.ts`); with no spend in any of them there is nothing to draw.
  */
 export function buildComparisonPace(
   rows: readonly SpendRow[],
@@ -138,7 +114,7 @@ function daysInMonthYm(ym: string): number {
  */
 export function buildCumulativeSpendSeries(
   expenses: SpendRow[],
-  { range, ym, custom, todayYmd, monthlyExpected = null, comparisonPace = null }: SeriesOptions,
+  { range, ym, custom, todayYmd, expected = null, comparisonPace = null }: SeriesOptions,
 ): CumulativeSpendPoint[] {
   if (range === "custom" && custom && customRangeIsDaily(custom)) return buildDailyRangeSeries(expenses, custom, todayYmd);
   const fromYm = custom?.fromYmd.slice(0, 7);
@@ -206,14 +182,16 @@ export function buildCumulativeSpendSeries(
     actualThroughIndex = keys.length - 1;
   }
 
-  // The baseline accrues evenly: one month's expected spend prorated across that month's
-  // days, or one whole month per bucket once the buckets are months.
-  const monthDaysForExpected = range === "month" ? daysInMonthYm(ym) : 0;
-  const expectedAt = (index: number): number | null => {
-    if (!monthlyExpected) return null;
-    if (range === "month") return Math.round((monthlyExpected.cents * (index + 1)) / monthDaysForExpected);
-    return monthlyExpected.cents * (index + 1);
-  };
+  // The baseline: in a month view the month's own expectation day by day, bills on their due days;
+  // by month, each month's expected total added up.
+  const expectedRunning: (number | null)[] = [];
+  let expectedSoFar = 0;
+  for (const key of keys) {
+    if (!expected) expectedRunning.push(null);
+    else if (range === "month") expectedRunning.push(expected.month?.byDay[Number(key) - 1] ?? null);
+    else if (expected.monthTotalCents) expectedRunning.push((expectedSoFar += expected.monthTotalCents(key)));
+    else expectedRunning.push(null);
+  }
 
   let running = 0;
   return keys.map((key, index) => {
@@ -224,7 +202,8 @@ export function buildCumulativeSpendSeries(
       fullLabel: fullLabels[index],
       bucketCents,
       cumulativeCents: index <= actualThroughIndex ? running : null,
-      expectedCents: expectedAt(index),
+      expectedCents: expectedRunning[index],
+      expectedBills: range === "month" ? (expected?.month?.billsByDay[index] ?? []) : [],
       // By day of month, so it has no meaning once the buckets are months.
       comparisonCents: range === "month" && comparisonPace ? (comparisonPace[index] ?? null) : null,
     };
@@ -307,6 +286,7 @@ function buildDailyRangeSeries(
       bucketCents,
       cumulativeCents: day <= through ? running : null,
       expectedCents: null,
+      expectedBills: [],
       comparisonCents: null,
     });
   }

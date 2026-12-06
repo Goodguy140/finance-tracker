@@ -13,6 +13,7 @@ import {
   isRecurringOccurrenceOnOrAfterNext,
   recurringAnchor,
   recurringOccurrenceInMonth,
+  scheduledOccurrencesInMonth,
 } from "./recurring-transactions";
 
 describe("advanceRecurringDate", () => {
@@ -335,5 +336,54 @@ describe("twice-a-month rules", () => {
     });
     expect(summary.incomeCents).toBe(400_000);
     expect(recurringAnchor(rule)).toEqual({ day: 15, secondDay: 31, beforeWeekend: false });
+  });
+});
+
+describe("scheduledOccurrencesInMonth", () => {
+  const rule = (
+    cadence: Parameters<typeof advanceRecurringDate>[1],
+    nextYmd: string,
+    extra: { anchorDay?: number; secondAnchorDay?: number; beforeWeekend?: boolean; endYmd?: string } = {},
+  ) => ({
+    cadence,
+    nextExpectedDate: dateFromYmd(nextYmd),
+    anchorDay: extra.anchorDay ?? null,
+    secondAnchorDay: extra.secondAnchorDay ?? null,
+    beforeWeekend: extra.beforeWeekend ?? false,
+    endDate: extra.endYmd ? dateFromYmd(extra.endYmd) : null,
+  });
+  const dates = (r: ReturnType<typeof rule>, ym: string) => scheduledOccurrencesInMonth(r, ym).map(ymdFromDateUtc);
+
+  it("keeps a month's occurrence on its day after it is posted and the rule has moved on", () => {
+    // November's rent is paid, so the rule waits on December 1st.
+    expect(dates(rule("MONTHLY", "2026-12-01", { anchorDay: 1 }), "2026-11")).toEqual(["2026-11-01"]);
+    // A rule on the 31st lands on the last day of a shorter month.
+    expect(dates(rule("MONTHLY", "2026-03-31", { anchorDay: 31 }), "2026-02")).toEqual(["2026-02-28"]);
+  });
+
+  it("puts quarterly and yearly rules only in their own months", () => {
+    const quarterly = rule("QUARTERLY", "2027-01-15", { anchorDay: 15 });
+    expect(dates(quarterly, "2026-10")).toEqual(["2026-10-15"]);
+    expect(dates(quarterly, "2026-11")).toEqual([]);
+    expect(dates(rule("YEARLY", "2027-03-10", { anchorDay: 10 }), "2026-03")).toEqual(["2026-03-10"]);
+  });
+
+  it("steps a weekly or biweekly rule back to the dates walking forward would reach", () => {
+    const biweekly = rule("BIWEEKLY", "2026-12-04");
+    expect(dates(biweekly, "2026-11")).toEqual(["2026-11-06", "2026-11-20"]);
+    expect(ymdFromDateUtc(advanceRecurringDate(dateFromYmd("2026-11-20"), "BIWEEKLY"))).toBe("2026-12-04");
+    // Forward from an outstanding date in an earlier month too.
+    expect(dates(rule("WEEKLY", "2026-10-28"), "2026-11")).toEqual(["2026-11-04", "2026-11-11", "2026-11-18", "2026-11-25"]);
+  });
+
+  it("takes a twice-a-month rule's 1st that falls on a weekend into the month before", () => {
+    // Aug 1 and Aug 15 2026 are Saturdays.
+    const r = rule("SEMI_MONTHLY", "2026-09-01", { anchorDay: 1, secondAnchorDay: 15, beforeWeekend: true });
+    expect(dates(r, "2026-07")).toEqual(["2026-07-01", "2026-07-15", "2026-07-31"]);
+    expect(dates(r, "2026-08")).toEqual(["2026-08-14"]);
+  });
+
+  it("puts nothing after the rule's end date", () => {
+    expect(dates(rule("MONTHLY", "2026-11-01", { anchorDay: 1, endYmd: "2026-11-30" }), "2026-12")).toEqual([]);
   });
 });

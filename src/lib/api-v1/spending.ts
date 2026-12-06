@@ -1,6 +1,6 @@
 import { TransactionType } from "@prisma/client";
-import { selectActiveBudgetsByCategory } from "@/lib/active-budgets";
-import { computeSpendByCategory } from "@/lib/budget-progress";
+import { carriesForMonth, computeSpendByCategory } from "@/lib/budget-progress";
+import { loadRolloverCarries } from "@/lib/budget-rollover";
 import { assignCategoryColors, SAVINGS_SLICE_COLOR } from "@/lib/category-colors";
 import { hasGroups, mergeSlicesByGroup } from "@/lib/category-groups";
 import { buildCategoryPieSlices, collapseToMaxSlices } from "@/lib/category-pie";
@@ -8,11 +8,12 @@ import {
   buildComparisonPace,
   buildCumulativeSpendSeries,
   customRangeIsDaily,
-  resolveMonthlyExpected,
   summarizeCumulativeSpend,
   type CumulativeComparison,
 } from "@/lib/cumulative-spend";
 import { ymdFromDateUtc } from "@/lib/date-only";
+import { resolveExpectedPace, type PaceSources } from "@/lib/expected-pace";
+import { loadPaceSources } from "@/lib/expected-pace-data";
 import { reconcileDashboardLayout } from "@/lib/dashboard-layout/normalize";
 import { readDashboardLayoutJson } from "@/lib/dashboard-layout/read";
 import { CARD_IDS } from "@/lib/dashboard-layout/schema";
@@ -72,8 +73,12 @@ export type AppSpendingInput = {
   expenses: readonly MonthExpense[];
   /** Home-currency expenses in the three months before `ym`: the expected pace and the comparison draw on them. */
   pastExpenses: readonly { date: Date; amountCents: number }[];
-  /** One month of budget: the budgets in force for `ym`, added up. */
-  budgetedMonthlyCents: number;
+  /** Every monthly budget the user has set; each month takes the ones in force for it. */
+  budgets: readonly { categoryId: string; periodMonth: string; limitCents: number }[];
+  /** Rollover carried into the month by category, as the Budgets card adds it; a month view only. */
+  carries?: ReadonlyMap<string, number>;
+  /** The recurring and planned expenses the expected line places on their due days. */
+  paceSources: PaceSources;
   categories: readonly { id: string; name: string; groupName: string | null; createdAt: Date }[];
   settings: SpendingSettings;
   /** Net moved into savings accounts in the period, and how many accounts count; null when the slice is off. */
@@ -105,11 +110,15 @@ export function buildAppSpending(input: AppSpendingInput) {
     const rowYm = ymdFromDateUtc(row.date).slice(0, 7);
     spendByPastYm.set(rowYm, (spendByPastYm.get(rowYm) ?? 0) + row.amountCents);
   }
-  const monthlyExpected = settings.showExpectedLine
-    ? resolveMonthlyExpected(
-        input.budgetedMonthlyCents,
-        getPastMonthYmsBefore(ym, 3).map((pastYm) => spendByPastYm.get(pastYm) ?? 0),
-      )
+  const expected = settings.showExpectedLine
+    ? resolveExpectedPace({
+        byDay: isMonth,
+        ym,
+        budgets: input.budgets,
+        carries: input.carries,
+        sources: input.paceSources,
+        recentMonthlySpendCents: getPastMonthYmsBefore(ym, 3).map((pastYm) => spendByPastYm.get(pastYm) ?? 0),
+      })
     : null;
   // An earlier month's pace is by day of the month, so only a month view compares.
   const compareWith = isMonth ? settings.compareWith : "none";
@@ -119,7 +128,7 @@ export function buildAppSpending(input: AppSpendingInput) {
     ym,
     custom: period.custom,
     todayYmd: input.todayYmd,
-    monthlyExpected,
+    expected,
     comparisonPace,
   });
   const granularity = isMonth || (period.custom && customRangeIsDaily(period.custom)) ? ("day" as const) : ("month" as const);
@@ -157,10 +166,12 @@ export function buildAppSpending(input: AppSpendingInput) {
         // Null for days still to come.
         totalCents: point.cumulativeCents,
         expectedCents: point.expectedCents,
+        // The bills that lift the expected line that day ("Rent", 160,000); empty on other days and by month.
+        bills: point.expectedBills,
         comparisonCents: point.comparisonCents,
       })),
       totalCents: summary.totalCents,
-      expectedBasis: monthlyExpected?.basis ?? null,
+      expectedBasis: expected?.basis ?? null,
       expectedGapCents: summary.gapCents,
       // Null when there was nothing in the earlier months to compare with, or no comparison.
       comparisonGapCents: summary.comparisonGapCents,
@@ -202,7 +213,7 @@ export async function loadAppSpending(
   const monthStart = startOfMonthYm(ym);
   const range = "date" in period.transactionDateFilter ? period.transactionDateFilter.date : { gte: monthStart, lt: endExclusiveOfMonthYm(ym) };
   const homeOnly = inCurrencyWhere(currency);
-  const [layoutJson, expenses, pastExpenses, categories, budgets] = await Promise.all([
+  const [layoutJson, expenses, pastExpenses, categories, budgets, paceSources] = await Promise.all([
     readDashboardLayoutJson(user.id),
     prisma.transaction.findMany({
       where: { userId: user.id, type: TransactionType.EXPENSE, date: range, ...homeOnly },
@@ -220,8 +231,14 @@ export async function loadAppSpending(
     }),
     prisma.category.findMany({ where: { userId: user.id }, select: { id: true, name: true, groupName: true, createdAt: true } }),
     prisma.budget.findMany({ where: { userId: user.id }, select: { categoryId: true, periodMonth: true, limitCents: true } }),
+    // The bills the expected line steps up on: the month's, or every month up to it.
+    loadPaceSources(user.id, currency, period.range === "month" ? { gte: monthStart, lt: endExclusiveOfMonthYm(ym) } : { lt: endExclusiveOfMonthYm(ym) }),
   ]);
   const settings = resolveSpendingSettings(layoutJson, choice);
+  const carries =
+    period.range === "month" && settings.showExpectedLine
+      ? carriesForMonth(await loadRolloverCarries(prisma, user.id, currency, [ym], budgets), ym)
+      : undefined;
   let savings: AppSpendingInput["savings"] = null;
   if (settings.showSavings) {
     const transfers = await loadSavingsTransfers(user.id, range.gte, currency);
@@ -234,11 +251,9 @@ export async function loadAppSpending(
     currency,
     expenses,
     pastExpenses,
-    // One month of budget, whatever the range, as the dashboard's expected line takes it.
-    budgetedMonthlyCents: Array.from(selectActiveBudgetsByCategory(budgets, ym).values()).reduce(
-      (sum, budget) => sum + budget.limitCents,
-      0,
-    ),
+    budgets,
+    carries,
+    paceSources,
     categories,
     settings,
     savings,

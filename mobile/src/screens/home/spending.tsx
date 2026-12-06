@@ -153,7 +153,7 @@ function CumulativeSpending(props: {
   const expected = expectedGapLine(data);
   const compared = comparisonLine(data);
   const comparisonName = comparisonLegend(data.compareWith);
-  const expectedName = expectedLegend(data.cumulative.expectedBasis);
+  const expectedName = expectedLegend(data);
   const hasComparison = days.some((day) => day.comparisonCents !== null);
   const hasExpected = days.some((day) => day.expectedCents !== null);
 

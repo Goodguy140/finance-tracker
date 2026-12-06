@@ -65,6 +65,19 @@ describe("categoryTrend", () => {
     expect(trend.thisMonth).toEqual({ cents: 210_00, paceCents: 651_00, budgetCents: 250_00 });
   });
 
+  it("counts this month's bills once when projecting it", () => {
+    const withBill = categoryTrend({
+      txs,
+      categoryId: "food",
+      kind: "EXPENSE",
+      budgets: [],
+      // $150 of the $210 so far is a bill on the 1st; $60 in 10 days carried on to the 31st.
+      bills: [{ day: 1, cents: 150_00 }],
+      todayYmd: "2026-10-10",
+    })!;
+    expect(withBill.thisMonth.paceCents).toBe(150_00 + 186_00);
+  });
+
   it("ranks payees and purchases by what went into this category, split parts included", () => {
     expect(trend.payees.map((p) => [p.label, p.cents, p.count])).toEqual([
       ["Sobeys", 340_00, 3],

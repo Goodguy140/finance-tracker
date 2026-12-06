@@ -1,5 +1,6 @@
 import { selectActiveBudgetsByCategory } from "@/lib/active-budgets";
 import { formatYmShortLabel, shiftYm } from "@/lib/dashboard-period";
+import { projectMonthEndCents, type CategoryBill } from "@/lib/expected-pace";
 import { categoryAmounts } from "@/lib/insights/facts";
 import { merchantKeyFor, merchantLabelFor, mostCommon, ymOf } from "@/lib/insights/util";
 import type { ReportTx } from "./index";
@@ -29,7 +30,7 @@ export type CategoryTrend = {
   averageMonths: number;
   thisMonth: {
     cents: number;
-    /** Where the month ends at the rate so far; null on the first day, too early to say. */
+    /** Where the month ends at the rate so far, its bills counted as known; null on the first day, too early to say. */
     paceCents: number | null;
     budgetCents: number | null;
   };
@@ -49,6 +50,8 @@ export function categoryTrend(input: {
   kind: "EXPENSE" | "INCOME";
   /** The category's monthly budgets, any months. */
   budgets: ReadonlyArray<{ periodMonth: string; limitCents: number }>;
+  /** The category's bills due this month (`categoryBills`), so rent on the 1st is not read as a daily rate. */
+  bills?: readonly CategoryBill[];
   todayYmd: string;
 }): CategoryTrend | null {
   const { txs, categoryId, kind, budgets, todayYmd } = input;
@@ -122,7 +125,7 @@ export function categoryTrend(input: {
     averageMonths: full.length,
     thisMonth: {
       cents: current.cents,
-      paceCents: day > 1 ? Math.round((current.cents / day) * daysInMonth) : null,
+      paceCents: day > 1 ? projectMonthEndCents({ spentCents: current.cents, bills: input.bills, day, daysInMonth }) : null,
       budgetCents: current.budgetCents,
     },
     payees,

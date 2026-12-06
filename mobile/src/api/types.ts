@@ -500,6 +500,8 @@ export type Spending = {
       totalCents: number | null;
       /** Where the budgets (or the last 3 months) say the total would be by then; null with no expected line. */
       expectedCents: number | null;
+      /** The bills due that day, which lift the expected line; absent from older servers. */
+      bills?: { name: string; cents: number }[];
       comparisonCents: number | null;
     }[];
     totalCents: number;
