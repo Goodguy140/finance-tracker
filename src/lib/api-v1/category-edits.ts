@@ -4,6 +4,7 @@ import { selectActiveBudgetsByCategory } from "@/lib/active-budgets";
 import { applyBudgetSuggestions, BudgetEditError } from "@/lib/budget-edits";
 import { loadBudgetSuggestions } from "@/lib/budget-suggestions-data";
 import {
+  categoryRenameMergeTarget,
   CategoryEditError,
   createCategory,
   deleteCategory,
@@ -84,11 +85,19 @@ export async function patchCategoryFromApi(
   user: User,
   categoryId: string,
   body: unknown,
+  { allowMerge = true }: { allowMerge?: boolean } = {},
 ): Promise<EditResult<{ id: string; mergedInto: { id: string; name: string } | null }>> {
   const parsed = patchSchema.safeParse(body);
   if (!parsed.success) return invalid(parsed.error, "Invalid category.");
   const change = parsed.data;
   try {
+    // Checked before anything changes, so a refused rename leaves the rest unsaved too.
+    if (!allowMerge && change.name !== undefined) {
+      const other = await categoryRenameMergeTarget(db, user.id, categoryId, change.name);
+      if (other) {
+        return { ok: false, status: 400, error: `"${other.name}" is already a category. Merging two categories is done on the website.` };
+      }
+    }
     if (change.groupName !== undefined) await setCategoryGroup(db, user.id, categoryId, change.groupName ?? "");
     if (change.spendingRole !== undefined) {
       const role = change.spendingRole === "need" ? SpendingRole.NEED : change.spendingRole === "want" ? SpendingRole.WANT : null;

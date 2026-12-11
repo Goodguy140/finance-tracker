@@ -10,6 +10,7 @@ import { loadAppInsights, loadAppScore } from "@/lib/api-v1/insights";
 import { serializeMonthReview } from "@/lib/api-v1/month-review";
 import { parseAppPeriod } from "@/lib/api-v1/period";
 import { loadAppRecurring } from "@/lib/api-v1/recurring";
+import { loadAppRules } from "@/lib/api-v1/transaction-rules";
 import { reportsPeriodKey, serializeReports } from "@/lib/api-v1/reports";
 import { reviewQueueForApi } from "@/lib/api-v1/review-queue";
 import { serializeSafeToSpendSettings } from "@/lib/api-v1/safe-to-spend";
@@ -92,7 +93,7 @@ export const READ_TOOLS: McpToolDefinition[] = [
     name: "list_accounts_and_categories",
     title: "Accounts, categories and tags",
     description:
-      "The person's accounts (type, currency, latest balance), categories (expense, income or transfer, with their group) and tags. Call this first to turn names into the ids the other tools filter by.",
+      "The person's accounts (type, currency, latest balance and their settings), categories (expense, income or transfer, with their group and need or want) and tags. Call this first to turn names into the ids the other tools filter by.",
     input: z.object({}),
     run: async (user) => {
       const [accounts, categories, tags] = await Promise.all([
@@ -104,7 +105,7 @@ export const READ_TOOLS: McpToolDefinition[] = [
         prisma.category.findMany({
           where: { userId: user.id },
           orderBy: [{ kind: "asc" }, { name: "asc" }],
-          select: { id: true, name: true, kind: true, groupName: true },
+          select: { id: true, name: true, kind: true, groupName: true, spendingRole: true },
         }),
         prisma.tag.findMany({
           where: { userId: user.id },
@@ -119,11 +120,22 @@ export const READ_TOOLS: McpToolDefinition[] = [
           type: a.type,
           currency: a.currency,
           archived: a.archived,
+          countsAsSavings: a.countsAsSavings,
+          creditLimitCents: a.creditLimitCents,
+          paymentDueDay: a.paymentDueDay,
+          interestRateBps: a.interestRateBps,
+          minimumPaymentCents: a.minimumPaymentCents,
           latestBalance: a.balanceSnapshots[0]
             ? { cents: a.balanceSnapshots[0].balanceCents, date: ymdFromDateUtc(a.balanceSnapshots[0].date) }
             : null,
         })),
-        categories: categories.map((c) => ({ id: c.id, name: c.name, kind: c.kind.toLowerCase(), group: c.groupName })),
+        categories: categories.map((c) => ({
+          id: c.id,
+          name: c.name,
+          kind: c.kind.toLowerCase(),
+          group: c.groupName,
+          spendingRole: c.spendingRole?.toLowerCase() ?? null,
+        })),
         tags: tags
           .map((t) => ({ id: t.id, name: t.name, entries: t._count.transactions }))
           .sort((a, b) => b.entries - a.entries || a.name.localeCompare(b.name)),
@@ -343,5 +355,14 @@ export const READ_TOOLS: McpToolDefinition[] = [
         banks: queue.banks.map((bank) => ({ name: bank.name, lastSyncedAt: bank.lastSyncedAt, attention: bank.attention?.message ?? null })),
       });
     },
+  }),
+
+  define({
+    name: "get_rules",
+    title: "Rules",
+    description:
+      "The person's rules from Settings → Rules, in the order they run: which titles each matches (`match` and `texts`, any one is enough), whether it is on, and what it sets (category, new title, tag). Each setting comes from the first enabled rule that matches and sets it (every match adds its tag). `alsoOnWebsite` names settings only the website edits.",
+    input: z.object({}),
+    run: async (user) => ok(await loadAppRules(prisma, user)),
   }),
 ];

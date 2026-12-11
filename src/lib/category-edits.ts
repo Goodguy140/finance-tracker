@@ -46,7 +46,7 @@ export async function findManagedCategory(client: Tx | Db, userId: string, categ
 }
 
 /** Another category of the same kind whose name matches ignoring case, if any. */
-async function findSameName(tx: Tx, userId: string, kind: CategoryKind, name: string, exceptId?: string) {
+async function findSameName(tx: Tx | Db, userId: string, kind: CategoryKind, name: string, exceptId?: string) {
   const sameKind = await tx.category.findMany({ where: { userId, kind }, select: { id: true, name: true } });
   const key = name.toLowerCase();
   return sameKind.find((c) => c.id !== exceptId && c.name.toLowerCase() === key);
@@ -144,6 +144,16 @@ export async function renameCategory(db: Db, userId: string, categoryId: string,
     await tx.category.update({ where: { id: category.id }, data: { name } });
     return null;
   });
+}
+
+/**
+ * The other category of the same kind already called `rawName` (ignoring case), which renaming
+ * this one to it would merge into; null when the name is free. @throws CategoryEditError
+ */
+export async function categoryRenameMergeTarget(db: Db, userId: string, categoryId: string, rawName: string) {
+  const name = normalizeCategoryName(rawName);
+  const category = await findManagedCategory(db, userId, categoryId);
+  return (await findSameName(db, userId, category.kind, name, category.id)) ?? null;
 }
 
 /** Merges one category into another of the same kind. */

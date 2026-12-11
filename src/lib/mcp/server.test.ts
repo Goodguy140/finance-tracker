@@ -127,17 +127,25 @@ describe("/api/mcp", () => {
     const list = await (await rpc(token, "tools/list")).json();
     const tools = list.result.tools as { name: string; annotations: { readOnlyHint?: boolean } }[];
     const writers = tools.filter((tool) => tool.annotations.readOnlyHint !== true).map((tool) => tool.name);
-    expect(tools).toHaveLength(22);
+    expect(tools).toHaveLength(31);
     expect(writers.sort()).toEqual(
       [
+        "add_account",
+        "add_category",
         "add_recurring_rule",
+        "add_rule",
         "add_transaction",
         "close_month",
         "contribute_to_goal",
         "decide_bank_row",
         "dismiss_insight",
         "post_or_skip_bill",
+        "record_account_balance",
+        "set_budget",
+        "update_account",
+        "update_category",
         "update_recurring_rule",
+        "update_rule",
         "update_transaction",
       ].sort(),
     );
@@ -274,6 +282,56 @@ describe("/api/mcp", () => {
     const stranger = await personWithConnection("Stranger", "finance:read finance:write");
     const reach = await callTool(stranger.token, "decide_bank_row", { rowId: toIgnore.id, decision: "add" });
     expect(reach.isError).toBe(true);
+  });
+
+  it("adds and changes rules, categories, budgets and accounts, but never merges two categories", async () => {
+    const { token, user, transaction } = await personWithConnection("NETFLIX.COM", "finance:read finance:write");
+    const coffee = transaction.categoryId!;
+
+    const rule = JSON.parse((await callTool(token, "add_rule", { texts: ["NETFLIX"], categoryId: coffee })).text);
+    expect(rule).toMatchObject({ rule: { texts: ["NETFLIX"], categoryId: coffee, enabled: true }, pastEntriesItWouldMatch: 0 });
+    await callTool(token, "update_rule", { ruleId: rule.rule.id, enabled: false, rename: "Netflix" });
+    expect(await db.transactionRule.findUniqueOrThrow({ where: { id: rule.rule.id } })).toMatchObject({
+      enabled: false,
+      setTitle: "Netflix",
+      setCategoryId: coffee,
+    });
+
+    const added = JSON.parse((await callTool(token, "add_category", { name: "Streaming", kind: "expense" })).text).category;
+    const merge = await callTool(token, "update_category", { categoryId: added.id, name: "coffee", spendingRole: "want" });
+    expect(merge.isError).toBe(true);
+    expect(merge.text).toContain("already a category");
+    expect(await db.category.findUniqueOrThrow({ where: { id: added.id } })).toMatchObject({ name: "Streaming", spendingRole: null });
+    await callTool(token, "update_category", { categoryId: added.id, name: "Subscriptions", spendingRole: "want" });
+    expect(await db.category.findUniqueOrThrow({ where: { id: added.id } })).toMatchObject({ name: "Subscriptions", spendingRole: "WANT" });
+
+    expect((await callTool(token, "set_budget", { categoryId: coffee, monthlyCents: 3000 })).isError).toBe(false);
+    expect(await db.budget.findMany({ where: { categoryId: coffee }, select: { limitCents: true } })).toEqual([{ limitCents: 3000 }]);
+
+    const card = JSON.parse((await callTool(token, "add_account", { name: "Visa", type: "CREDIT_CARD" })).text).account;
+    await callTool(token, "update_account", { accountId: card.id, creditLimitCents: 500000, paymentDueDay: 12, interestRateBps: 1999 });
+    await callTool(token, "record_account_balance", { accountId: card.id, balanceCents: 120000, date: "2026-12-01" });
+    expect(await db.account.findUniqueOrThrow({ where: { id: card.id } })).toMatchObject({
+      type: "CREDIT_CARD",
+      creditLimitCents: 500000,
+      paymentDueDay: 12,
+      interestRateBps: 1999,
+    });
+    expect(await db.accountBalanceSnapshot.count({ where: { accountId: card.id, balanceCents: 120000 } })).toBe(1);
+
+    const stranger = await personWithConnection("Stranger", "finance:read finance:write");
+    for (const [name, args] of [
+      ["update_account", { accountId: card.id, name: "Mine now" }],
+      ["update_category", { categoryId: coffee, name: "Mine now" }],
+      ["update_rule", { ruleId: rule.rule.id, enabled: true }],
+      ["set_budget", { categoryId: coffee, monthlyCents: 1 }],
+    ] as const) {
+      expect((await callTool(stranger.token, name, args)).isError).toBe(true);
+    }
+    expect((await db.account.findUniqueOrThrow({ where: { id: card.id } })).name).toBe("Visa");
+    expect((await db.transactionRule.findUniqueOrThrow({ where: { id: rule.rule.id } })).enabled).toBe(false);
+    expect(await db.budget.findMany({ where: { categoryId: coffee }, select: { limitCents: true } })).toEqual([{ limitCents: 3000 }]);
+    expect(await db.auditLog.count({ where: { userId: user.id, action: "mcp_change" } })).toBe(8);
   });
 
   it("will not let a change reach another person's entry", async () => {

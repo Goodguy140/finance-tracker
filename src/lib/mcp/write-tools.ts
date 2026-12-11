@@ -1,11 +1,17 @@
+import { AccountType } from "@prisma/client";
 import { z } from "zod";
 import { claimIdempotencyKey, IDEMPOTENCY_KEY_PATTERN, releaseIdempotencyKey } from "@/lib/api-v1/idempotency";
+import { createAccountFromApi, patchAccountFromApi } from "@/lib/api-v1/account-edits";
+import { parseBalanceBody, recordManualBalance } from "@/lib/api-v1/balances";
+import { patchBudgetFromApi } from "@/lib/api-v1/budget-edits";
+import { createCategoryFromApi, patchCategoryFromApi } from "@/lib/api-v1/category-edits";
 import { contributeFromApi } from "@/lib/api-v1/goals";
 import { parseDismissBody } from "@/lib/api-v1/insights";
 import { parseCloseBody } from "@/lib/api-v1/month-review";
 import { loadAppRecurring } from "@/lib/api-v1/recurring";
 import { createRuleFromApi, ruleRefusal, RULE_CADENCES, storedRuleBody, updateRuleFromApi } from "@/lib/api-v1/recurring-rules";
 import { parseDecisionBody } from "@/lib/api-v1/review-queue";
+import { createTransactionRuleFromApi, loadAppRule, patchTransactionRuleFromApi } from "@/lib/api-v1/transaction-rules";
 import { createTransactionFromApi, getTransactionForApi, updateTransactionFromApi } from "@/lib/api-v1/transactions";
 import { AUDIT_ACTIONS, recordAuditLog } from "@/lib/audit-log";
 import { scheduleBudgetAlertEmails } from "@/lib/budget-alert-dispatch";
@@ -13,6 +19,7 @@ import { dateFromYmd, ymdFromDateUtc } from "@/lib/date-only";
 import { dismissInsight } from "@/lib/insights/dismiss";
 import { defineTool, type McpToolDefinition, type ToolCaller, type ToolOutcome } from "@/lib/mcp/read-tools";
 import { MAX_AMOUNT_CENTS } from "@/lib/money";
+import { currentYmdInTimeZone } from "@/lib/period-month";
 import { decideStagedRow, ReviewDecisionError } from "@/lib/plaid/review-decisions";
 import { prisma } from "@/lib/prisma";
 import { isOccurrenceRace, postRecurringOccurrence, RecurringOccurrenceError, type PostOutcome } from "@/lib/recurring-post";
@@ -27,10 +34,11 @@ import { emitTransactionsCreated } from "@/lib/webhooks";
  * The connector's write tools, for a connection the person allowed to make changes
  * (`finance:write`). Each is one small change to one thing, through the same code the phone
  * app's route for it runs, and each leaves an `mcp_change` row in the audit log. None deletes,
- * changes an entry's amount or account, or touches settings; recurring rules (the bills, pay and
- * transfers that repeat) can be added, changed and paused, as on the phone. An entry Claude adds,
- * or books or links from the bank's review queue, waits in Needs review, and editing one does not
- * count as a person looking at it.
+ * merges or changes an entry's amount or account. Recurring rules, rules, categories, budgets and
+ * accounts can be added and changed as on the phone (never deleted or merged, and a budget never
+ * removed); security, sign-in, banks and the server's settings are out of reach. An entry Claude
+ * adds, or books or links from the bank's review queue, waits in Needs review, and editing one
+ * does not count as a person looking at it.
  */
 
 const ok = (data: unknown): ToolOutcome => ({ ok: true, data });
@@ -387,6 +395,191 @@ export const WRITE_TOOLS: McpToolDefinition[] = [
       if (!transaction) return ok({ decision: body.decision, transactionId });
       const { attachments: _attachments, ...rest } = transaction;
       return ok({ decision: body.decision, transaction: rest });
+    },
+  }),
+
+  defineTool({
+    name: "add_rule",
+    title: "Add a rule",
+    description:
+      "Adds a rule to Settings → Rules, after the others: entries and bank rows whose title matches get its category, new title or tag from then on (at least one of the three). `match` is contains (default), is or starts_with; any one of `texts` matching is enough. Nothing already in the log changes; the answer says how many past entries it would match. See get_rules first so you do not add one that is already there.",
+    writes: true,
+    input: z.object({
+      texts: z.array(z.string().trim().min(1).max(200)).min(1).max(20).describe("Title texts to match; any one is enough."),
+      match: z.enum(["contains", "is", "starts_with"]).optional(),
+      type: z.enum(["expense", "income"]).optional().describe("Only entries of this type. Left out, both."),
+      accountId: id.optional().describe("Only entries in this account."),
+      categoryId: id.optional().describe("The category it sets."),
+      rename: z.string().trim().min(1).max(200).optional().describe("The title it sets."),
+      tag: z.string().trim().min(1).max(50).optional().describe("A tag it adds."),
+    }),
+    run: async (user, args, caller) => {
+      const result = await createTransactionRuleFromApi(prisma, user.id, defined(args));
+      if (!result.ok) return refuse(result.error);
+      await audit(caller, "add_rule", { type: "transaction_rule", id: result.id }, { texts: args.texts.length });
+      const found = await loadAppRule(prisma, user, result.id, false);
+      return ok({ rule: found?.rule ?? { id: result.id }, pastEntriesItWouldMatch: result.matches });
+    },
+  }),
+
+  defineTool({
+    name: "update_rule",
+    title: "Change a rule",
+    description:
+      "Changes one rule from get_rules: turn it on or off, or change what it matches or sets. Give only what changes; null clears `type`, `accountId`, `categoryId`, `rename` or `tag`. Settings only the website edits (`alsoOnWebsite`) are kept. Nothing already in the log changes.",
+    writes: true,
+    replaces: true,
+    input: z.object({
+      ruleId: id,
+      enabled: z.boolean().optional(),
+      texts: z.array(z.string().trim().min(1).max(200)).min(1).max(20).optional(),
+      match: z.enum(["contains", "is", "starts_with"]).optional(),
+      type: z.enum(["expense", "income"]).nullable().optional(),
+      accountId: id.nullable().optional(),
+      categoryId: id.nullable().optional(),
+      rename: z.string().trim().max(200).nullable().optional(),
+      tag: z.string().trim().max(50).nullable().optional(),
+    }),
+    run: async (user, { ruleId, ...fields }, caller) => {
+      const changes = defined(fields);
+      if (Object.keys(changes).length === 0) return refuse("Name at least one thing to change.");
+      const result = await patchTransactionRuleFromApi(prisma, user.id, ruleId, changes);
+      if (!result.ok) return refuse(result.error);
+      await audit(caller, "update_rule", { type: "transaction_rule", id: ruleId }, { fields: Object.keys(changes) });
+      const found = await loadAppRule(prisma, user, ruleId, false);
+      return ok({ rule: found?.rule ?? { id: ruleId } });
+    },
+  }),
+
+  defineTool({
+    name: "add_category",
+    title: "Add a category",
+    description:
+      "Adds an expense or income category, as Settings → Categories does, optionally with a monthly budget from this month on. Refused when one of that kind already has the name.",
+    writes: true,
+    input: z.object({
+      name: z.string().trim().min(1).max(100),
+      kind: z.enum(["expense", "income"]),
+      limitCents: z.number().int().min(1).max(MAX_AMOUNT_CENTS).optional().describe("Expense only: a monthly budget, in integer cents."),
+    }),
+    run: async (user, args, caller) => {
+      const result = await createCategoryFromApi(prisma, user, defined(args));
+      if (!result.ok) return refuse(result.error);
+      await audit(caller, "add_category", { type: "category", id: result.id }, { kind: args.kind });
+      return ok({ category: { id: result.id, name: args.name, kind: args.kind } });
+    },
+  }),
+
+  defineTool({
+    name: "update_category",
+    title: "Change a category",
+    description:
+      "Renames a category, puts it in a group (an empty string takes it out), or marks it a need or a want (null goes back to the guess from its name). A name another category of the same kind already has is refused: merging is done on the website.",
+    writes: true,
+    replaces: true,
+    input: z.object({
+      categoryId: id,
+      name: z.string().trim().min(1).max(100).optional(),
+      groupName: z.string().trim().max(100).optional(),
+      spendingRole: z.enum(["need", "want"]).nullable().optional(),
+    }),
+    run: async (user, { categoryId, ...fields }, caller) => {
+      const changes = defined(fields);
+      if (Object.keys(changes).length === 0) return refuse("Name at least one thing to change.");
+      const result = await patchCategoryFromApi(prisma, user, categoryId, changes, { allowMerge: false });
+      if (!result.ok) return refuse(result.error);
+      await audit(caller, "update_category", { type: "category", id: categoryId }, { fields: Object.keys(changes) });
+      return ok({ ok: true, categoryId });
+    },
+  }),
+
+  defineTool({
+    name: "set_budget",
+    title: "Set a budget",
+    description:
+      "Sets an expense category's monthly budget from this month on, turns rollover (unspent budget carries into next month) on or off, or sets its yearly budget from this year on. Amounts are integer cents. Removing a budget is done on the website. See get_budgets first.",
+    writes: true,
+    replaces: true,
+    input: z.object({
+      categoryId: id,
+      monthlyCents: z.number().int().min(1).max(MAX_AMOUNT_CENTS).optional(),
+      rollover: z.boolean().optional(),
+      yearlyCents: z.number().int().min(1).max(MAX_AMOUNT_CENTS).optional(),
+    }),
+    run: async (user, { categoryId, ...fields }, caller) => {
+      const changes = defined(fields);
+      if (Object.keys(changes).length === 0) return refuse("Name at least one thing to change.");
+      const result = await patchBudgetFromApi(prisma, user, categoryId, changes);
+      if (!result.ok) return refuse(result.error);
+      await audit(caller, "set_budget", { type: "category", id: categoryId }, changes);
+      return ok({ ok: true, categoryId, ...changes });
+    },
+  }),
+
+  defineTool({
+    name: "add_account",
+    title: "Add an account",
+    description: "Adds an account by hand, as Settings → Accounts does, in the home currency. Bank-linked accounts are connected on the website.",
+    writes: true,
+    input: z.object({ name: z.string().trim().min(2).max(80), type: z.enum(AccountType) }),
+    run: async (user, args, caller) => {
+      const result = await createAccountFromApi(prisma, user, args, caller.headers);
+      if (!result.ok) return refuse(result.error);
+      await audit(caller, "add_account", { type: "account", id: result.id }, { accountType: args.type });
+      return ok({ account: { id: result.id, name: args.name, type: args.type } });
+    },
+  }),
+
+  defineTool({
+    name: "update_account",
+    title: "Change an account's settings",
+    description:
+      "Changes Settings → Accounts' fields for one account: name, type, currency (only while it holds no money in another), whether it counts as savings, a card's credit limit and payment due day, a card's, loan's or mortgage's yearly interest rate in basis points (19.99% is 1999) and minimum monthly payment, and archived (hidden from pickers; refused while a recurring rule uses it). Null clears a limit, due day, rate or minimum. See list_accounts_and_categories for the current settings.",
+    writes: true,
+    replaces: true,
+    input: z.object({
+      accountId: id,
+      name: z.string().trim().min(2).max(80).optional(),
+      type: z.enum(AccountType).optional(),
+      currency: z.string().regex(/^[A-Za-z]{3}$/, "currency is a 3-letter code").optional(),
+      countsAsSavings: z.boolean().optional(),
+      creditLimitCents: z.number().int().min(1).max(MAX_AMOUNT_CENTS).nullable().optional(),
+      paymentDueDay: z.number().int().min(1).max(31).nullable().optional(),
+      interestRateBps: z.number().int().min(0).max(10_000).nullable().optional(),
+      minimumPaymentCents: z.number().int().min(0).max(MAX_AMOUNT_CENTS).nullable().optional(),
+      archived: z.boolean().optional(),
+    }),
+    run: async (user, { accountId, ...fields }, caller) => {
+      const changes = defined(fields);
+      if (Object.keys(changes).length === 0) return refuse("Name at least one thing to change.");
+      const result = await patchAccountFromApi(prisma, user.id, accountId, changes, caller.headers);
+      if (!result.ok) return refuse(result.error);
+      await audit(caller, "update_account", { type: "account", id: accountId }, { fields: Object.keys(changes) });
+      return ok({ ok: true, accountId });
+    },
+  }),
+
+  defineTool({
+    name: "record_account_balance",
+    title: "Record an account balance",
+    description:
+      "Records what an account held on a day, as the person's own balance (Settings → Accounts): negative if overdrawn, and for a card or loan what is owed, as a positive number. A second balance for the same day replaces the first. Not after today.",
+    writes: true,
+    replaces: true,
+    input: z.object({
+      accountId: id,
+      balanceCents: z.number().int().min(-MAX_AMOUNT_CENTS).max(MAX_AMOUNT_CENTS),
+      date: realDate("date").optional().describe("YYYY-MM-DD. Today when left out."),
+    }),
+    run: async (user, { accountId, balanceCents, date }, caller) => {
+      const today = currentYmdInTimeZone(user.timezone);
+      const parsed = parseBalanceBody({ balanceCents, date: date ?? today }, today);
+      if (!parsed.ok) return refuse(parsed.error);
+      const outcome = await recordManualBalance(prisma, user.id, accountId, parsed.value);
+      if (outcome === "not_found") return refuse("No account with that id.");
+      if (outcome === "archived") return refuse("This account is archived, so its balance is no longer tracked.");
+      await audit(caller, "record_account_balance", { type: "account", id: accountId }, { date: parsed.value.date });
+      return ok({ ok: true, accountId, balanceCents, date: parsed.value.date });
     },
   }),
 ];

@@ -302,12 +302,13 @@ Sections are defined once in `src/lib/settings-sections.ts` (sidebar, home list,
     with totals; one transaction; spending by category; budgets; upcoming bills and recurring
     rules; net worth and an account's register; reports (overview, year end, monthly review);
     a category's or payee's trend; insights and the score; goals and debt payoff; the bank review
-    queue. Write tools, when the person ticked "Also let it make changes" on the Allow page
+    queue; the categorisation rules. Write tools, when the person ticked "Also let it make changes" on the Allow page
     (`finance:write`; `src/lib/mcp/write-tools.ts`): add an entry (waits in Needs review),
     change an entry's category, tags, note, title or date, add, link or ignore one bank row
     (flagged Needs review), post or skip a bill, add or change a
-    recurring rule (pause, resume, mark a bill cancelled), add to a savings goal, dismiss an
-    insight, close or reopen a month; each audit-logged as `mcp_change`
+    recurring rule (pause, resume, mark a bill cancelled), add or change rules, categories
+    (never merged), budgets (never removed) and accounts, record a balance, add to a savings
+    goal, dismiss an insight, close or reopen a month; each audit-logged as `mcp_change`
   - **Inactivity lock** (Settings → Security, per user, off by default): after 1 minute to 24 hours
     with no input in any tab, asks "Are you still here?" with a countdown and Stay signed in (15 s
     to 5 min before, or not at all), then signs the browser out and blurs the page behind an in-page
