@@ -8,7 +8,9 @@ import { serializeDebtPayoff } from "@/lib/api-v1/debt-payoff";
 import { serializeGoals } from "@/lib/api-v1/goals";
 import { loadAppInsights, loadAppScore } from "@/lib/api-v1/insights";
 import { serializeMonthReview } from "@/lib/api-v1/month-review";
+import { loadAppOwedToYou } from "@/lib/api-v1/owed";
 import { parseAppPeriod } from "@/lib/api-v1/period";
+import { loadAppPlans } from "@/lib/api-v1/planned";
 import { loadAppRecurring } from "@/lib/api-v1/recurring";
 import { loadAppRules } from "@/lib/api-v1/transaction-rules";
 import { reportsPeriodKey, serializeReports } from "@/lib/api-v1/reports";
@@ -22,6 +24,7 @@ import { ymdFromDateUtc } from "@/lib/date-only";
 import { loadDebtPayoff } from "@/lib/debt-payoff-data";
 import { homeCurrencyOf } from "@/lib/home-currency";
 import { merchantKeyFor } from "@/lib/insights/util";
+import { currentYmdInTimeZone } from "@/lib/period-month";
 import { prisma } from "@/lib/prisma";
 import { loadCategoryTrend, loadMerchantActivity } from "@/lib/reports/category-merchant-data";
 import { loadMonthReview } from "@/lib/reports/month-review-data";
@@ -248,7 +251,7 @@ export const READ_TOOLS: McpToolDefinition[] = [
     name: "get_upcoming_bills",
     title: "Upcoming bills and pay",
     description:
-      "Bills, pay and planned entries due in the next 30, 60 or 90 days, day by day with a running net, plus every recurring rule: `recurring.rules` (on, soonest first) and `recurring.paused` (turned off), each with its id and settings (amount, cadence, next date, account and category ids, whether it posts by itself).",
+      "Bills, pay and planned entries due in the next 30, 60 or 90 days, day by day with a running net, plus every recurring rule: `recurring.rules` (on, soonest first) and `recurring.paused` (turned off), each with its id and settings (amount, cadence, next date, account and category ids, whether it posts by itself). `plans` lists every open one-off plan, however far off, with its id; one that is `pastDue` waits for record_plan or a new date.",
     input: z.object({
       days: z.union([z.literal(30), z.literal(60), z.literal(90)]).optional().describe("How far ahead: 30 (default), 60 or 90 days."),
       includeTransfers: z.boolean().optional().describe("Count recurring transfers between accounts (default true)."),
@@ -256,8 +259,12 @@ export const READ_TOOLS: McpToolDefinition[] = [
     run: async (user, args) => {
       const parsed = parseForecastQuery(queryOf({ days: args.days, transfers: args.includeTransfers }));
       if (!parsed.ok) return refuse(parsed.error);
-      const [forecast, recurring] = await Promise.all([loadAppBillsForecast(prisma, user, parsed), loadAppRecurring(user)]);
-      return ok({ forecast, recurring });
+      const [forecast, recurring, plans] = await Promise.all([
+        loadAppBillsForecast(prisma, user, parsed),
+        loadAppRecurring(user),
+        loadAppPlans(prisma, user.id, currentYmdInTimeZone(user.timezone)),
+      ]);
+      return ok({ forecast, recurring, plans: plans.plans });
     },
   }),
 
@@ -343,6 +350,15 @@ export const READ_TOOLS: McpToolDefinition[] = [
       const [goals, debts] = await Promise.all([loadSavingsGoals(user), loadDebtPayoff(user, args.monthlyPaymentCents ?? null)]);
       return ok({ goals: serializeGoals(goals), debtPayoff: serializeDebtPayoff(debts) });
     },
+  }),
+
+  define({
+    name: "get_owed_to_you",
+    title: "Money owed to you",
+    description:
+      "What people owe the person back, as the Expense Log's Owed to you lists it: every share still outstanding and those paid back in the last 30 days, each with its `id`, who owes it, and the expense it is on. mark_owed_paid records one paid back; update_transaction's `owedShares` adds or changes them on an expense.",
+    input: z.object({}),
+    run: async (user) => ok(await loadAppOwedToYou(prisma, user.id, homeCurrencyOf(user.countryCode))),
   }),
 
   define({

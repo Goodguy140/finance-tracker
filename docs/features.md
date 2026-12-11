@@ -301,8 +301,9 @@ Sections are defined once in `src/lib/settings-sections.ts` (sidebar, home list,
     each reusing a `/api/v1` loader: accounts, categories and tags; this month at a glance; search
     with totals; one transaction; spending by category; budgets; upcoming bills and recurring
     rules; net worth and an account's register; reports (overview, year end, monthly review);
-    a category's or payee's trend; insights and the score; goals and debt payoff; the bank review
-    queue; the categorisation rules. Charts in the chat (`show_chart`, `src/lib/mcp/charts.ts`;
+    a category's or payee's trend; insights and the score; goals and debt payoff; money owed to
+    the person; the bank review queue; the categorisation rules. Upcoming bills also lists every
+    open one-off plan. Charts in the chat (`show_chart`, `src/lib/mcp/charts.ts`;
     an MCP Apps view, `ui://finance-tracker/chart.html` in `src/lib/mcp/chart-view.ts`, drawn by
     Claude on the web, desktop and phone; other apps get the numbers as text): spending by category,
     spending against the expected pace, budgets, income and spending by month, net worth or one
@@ -315,8 +316,10 @@ Sections are defined once in `src/lib/settings-sections.ts` (sidebar, home list,
     directly, keeping the way the money moved), add, link or ignore one bank row
     (flagged Needs review), post (with this time's amount, waiting in Needs review) or skip a bill, add or change a
     recurring rule (pause, resume, mark a bill cancelled), add or change rules, categories
-    (never merged), budgets (never removed) and accounts, record a balance, add to a savings
-    goal, dismiss an insight, close or reopen a month; each audit-logged as `mcp_change`.
+    (never merged), budgets (never removed) and accounts, record a balance, add or change a
+    savings goal and add to or take from it, mark money owed as paid back, plan a one-off, change
+    it or record it when it happened (waiting in Needs review), dismiss an insight, close or
+    reopen a month; each audit-logged as `mcp_change`.
     Ready-made prompts (`src/lib/mcp/prompts.ts`, in Claude's + menu): Monthly check-in, Find
     subscriptions I could cancel, Go through my bank queue, Plan next month's budget; each says
     which tools to use and to change nothing until the person agrees

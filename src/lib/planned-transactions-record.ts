@@ -34,6 +34,8 @@ export async function recordPlannedTransaction(
   userId: string,
   planId: string,
   dateYmd?: string | null,
+  /** True when an AI app recorded it rather than the person: it waits in Needs review. */
+  { needsReview = false }: { needsReview?: boolean } = {},
 ): Promise<{ transactionId: string; type: TransactionType }> {
   const plan = await findOpenPlan(db, userId, planId);
   const date = dateYmd && /^\d{4}-\d{2}-\d{2}$/.test(dateYmd) ? dateFromYmd(dateYmd) : plan.date;
@@ -52,6 +54,7 @@ export async function recordPlannedTransaction(
         date,
         title: plan.name,
         note: plan.note,
+        needsReview,
       },
       select: { id: true },
     });

@@ -102,7 +102,8 @@ export function McpAuthorizeConsent({ appHost, appName, returnHost, loopback, as
             <li>add, link or ignore rows in your bank review queue</li>
             <li>post or skip bills, and add or change recurring bills, pay and transfers</li>
             <li>add or change rules, categories, budgets and accounts, and record a balance</li>
-            <li>add money to a savings goal, dismiss an insight and close a month</li>
+            <li>add or change savings goals and one-off plans, mark money owed as paid back</li>
+            <li>dismiss an insight and close a month</li>
           </ul>
           <p className="mt-1 pl-6">
             What it adds, posts or books from the bank waits in Needs review. Until you review an entry it added, it can take
