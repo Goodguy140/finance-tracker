@@ -7,6 +7,7 @@ import { coverBudgetFromApi, patchBudgetFromApi } from "@/lib/api-v1/budget-edit
 import { createCategoryFromApi, patchCategoryFromApi } from "@/lib/api-v1/category-edits";
 import { contributeFromApi, createGoalFromApi, updateGoalFromApi } from "@/lib/api-v1/goals";
 import { parseDismissBody } from "@/lib/api-v1/insights";
+import { countTransferFromApi, saveInvestmentFlowFromApi, saveInvestmentValueFromApi, setRoomFromApi } from "@/lib/api-v1/investments";
 import { parseCloseBody } from "@/lib/api-v1/month-review";
 import { createPlanFromApi, updatePlanFromApi } from "@/lib/api-v1/planned";
 import { loadAppRecurring } from "@/lib/api-v1/recurring";
@@ -28,6 +29,7 @@ import { dateFromYmd, ymdFromDateUtc } from "@/lib/date-only";
 import { changeEntryType, EntryTypeError } from "@/lib/entry-type";
 import { dismissInsight } from "@/lib/insights/dismiss";
 import { defineTool, type McpToolDefinition, type ToolCaller, type ToolOutcome } from "@/lib/mcp/read-tools";
+import { REGISTERED_ACCOUNT_TYPES } from "@/lib/contribution-room";
 import { MAX_AMOUNT_CENTS } from "@/lib/money";
 import { currentYmdInTimeZone } from "@/lib/period-month";
 import { applyStagedRevision, decideStagedRow, dismissStagedRevision, pairStagedTransfers, ReviewDecisionError } from "@/lib/plaid/review-decisions";
@@ -551,6 +553,74 @@ export const WRITE_TOOLS: McpToolDefinition[] = [
       if (recorded.type === "EXPENSE") scheduleBudgetAlertEmails(user.id);
       await audit(caller, "record_plan", { type: "transaction", id: recorded.transactionId }, { planId });
       return ok({ transactionId: recorded.transactionId });
+    },
+  }),
+
+  defineTool({
+    name: "record_investment",
+    title: "Record investment activity",
+    description: [
+      "Records one thing on the Investments card, by `kind`:",
+      "`contribution` or `withdrawal` of `amountCents` on `date` into or out of an investment account (`accountId`); a contribution that would go over the year's TFSA, RRSP or FHSA room is refused with what it would cost, and is saved only when sent again with `overRoom: true` after the person says so.",
+      "`value`: what an account's holdings were worth (`amountCents`) on `date`, for its return.",
+      "`room`: the room CRA reports for `accountType` (TFSA, RRSP or FHSA) in `year` (`amountCents`, negative for an excess), replacing that year's figure.",
+      "`count_transfer`: count a transfer into a registered account (`transactionId`, a get_investments activity of kind transfer) toward its room, once.",
+      "See get_investments first.",
+    ].join(" "),
+    writes: true,
+    replaces: true,
+    input: z.object({
+      kind: z.enum(["contribution", "withdrawal", "value", "room", "count_transfer"]),
+      accountId: id.optional(),
+      amountCents: z.number().int().min(-MAX_AMOUNT_CENTS).max(MAX_AMOUNT_CENTS).optional().describe("Integer cents."),
+      date: realDate("date").optional().describe("YYYY-MM-DD."),
+      note: z.string().trim().max(250).optional(),
+      overRoom: z.literal(true).optional().describe("contribution only: save it even though it goes over the room, once the person agreed."),
+      accountType: z.enum(REGISTERED_ACCOUNT_TYPES).optional(),
+      year: z.number().int().min(2009).max(2100).optional(),
+      transactionId: id.optional(),
+    }),
+    run: async (user, { kind, ...fields }, caller) => {
+      const given = defined(fields);
+      const allowed: Record<typeof kind, string[]> = {
+        contribution: ["accountId", "amountCents", "date", "note", "overRoom"],
+        withdrawal: ["accountId", "amountCents", "date", "note"],
+        value: ["accountId", "amountCents", "date", "note"],
+        room: ["accountType", "year", "amountCents"],
+        count_transfer: ["transactionId"],
+      };
+      const stray = Object.keys(given).filter((key) => !allowed[kind].includes(key));
+      if (stray.length > 0) return refuse(`${kind} does not take ${stray.map((key) => `\`${key}\``).join(", ")}.`);
+      const missing = allowed[kind].filter((key) => !["note", "overRoom"].includes(key) && !(key in given));
+      if (missing.length > 0) return refuse(`${kind} needs ${missing.map((key) => `\`${key}\``).join(", ")}.`);
+
+      let result;
+      if (kind === "contribution" || kind === "withdrawal") {
+        result = await saveInvestmentFlowFromApi(prisma, user.id, null, {
+          accountId: given.accountId,
+          direction: kind,
+          amountCents: given.amountCents,
+          date: given.date,
+          note: given.note ?? null,
+          ...(given.overRoom ? { overRoom: true } : {}),
+        });
+      } else if (kind === "value") {
+        result = await saveInvestmentValueFromApi(prisma, user.id, null, {
+          accountId: given.accountId,
+          totalValueCents: given.amountCents,
+          date: given.date,
+          note: given.note ?? null,
+        });
+      } else if (kind === "room") {
+        result = await setRoomFromApi(prisma, user.id, { accountType: given.accountType, year: given.year, roomCents: given.amountCents });
+      } else {
+        result = await countTransferFromApi(prisma, user.id, given.transactionId!);
+      }
+      if (!result.ok) {
+        return refuse(result.status === 409 ? `${result.error} Ask the person; if they still want it recorded, send it again with overRoom: true.` : result.error);
+      }
+      await audit(caller, "record_investment", { type: kind === "room" ? "contribution_room" : "investment", id: result.id ?? `${given.accountType}-${given.year}` }, { kind });
+      return ok({ kind, ...(result.id ? { id: result.id } : {}) });
     },
   }),
 
