@@ -127,7 +127,7 @@ describe("/api/mcp", () => {
     const list = await (await rpc(token, "tools/list")).json();
     const tools = list.result.tools as { name: string; annotations: { readOnlyHint?: boolean } }[];
     const writers = tools.filter((tool) => tool.annotations.readOnlyHint !== true).map((tool) => tool.name);
-    expect(tools).toHaveLength(41);
+    expect(tools).toHaveLength(43);
     expect(writers.sort()).toEqual(
       [
         "add_account",
@@ -139,6 +139,7 @@ describe("/api/mcp", () => {
         "add_transaction",
         "close_month",
         "contribute_to_goal",
+        "cover_budget",
         "decide_bank_change",
         "decide_bank_row",
         "dismiss_insight",
@@ -148,6 +149,7 @@ describe("/api/mcp", () => {
         "record_plan",
         "remove_added_entry",
         "set_budget",
+        "set_safe_to_spend",
         "update_account",
         "update_category",
         "update_goal",
@@ -551,6 +553,35 @@ describe("/api/mcp", () => {
     expect((await db.transactionRule.findUniqueOrThrow({ where: { id: rule.rule.id } })).enabled).toBe(false);
     expect(await db.budget.findMany({ where: { categoryId: coffee }, select: { limitCents: true } })).toEqual([{ limitCents: 3000 }]);
     expect(await db.auditLog.count({ where: { userId: user.id, action: "mcp_change" } })).toBe(8);
+  });
+
+  it("covers an overspent budget from another's room, suggests budgets, and changes Safe to spend", async () => {
+    const { token, user, transaction } = await personWithConnection("Tim Hortons", "finance:read finance:write");
+    const { currentYmdInTimeZone } = await import("@/lib/period-month");
+    const { dateFromYmd } = await import("@/lib/date-only");
+    // Spent this month, whenever the test runs.
+    await db.transaction.update({ where: { id: transaction.id }, data: { date: dateFromYmd(currentYmdInTimeZone(user.timezone)) } });
+    const coffee = transaction.categoryId!;
+    const groceries = await db.category.create({ data: { userId: user.id, name: "Groceries", kind: "EXPENSE" } });
+    await callTool(token, "set_budget", { categoryId: coffee, monthlyCents: 300 });
+    await callTool(token, "set_budget", { categoryId: groceries.id, monthlyCents: 5000 });
+
+    const tooMuch = await callTool(token, "cover_budget", { categoryId: coffee, from: [{ categoryId: groceries.id, amountCents: 1000 }] });
+    expect(tooMuch.isError).toBe(true);
+    await callTool(token, "cover_budget", { categoryId: coffee, from: [{ categoryId: groceries.id, amountCents: 225 }] });
+    const limits = await db.budget.findMany({ where: { userId: user.id }, orderBy: { limitCents: "asc" }, select: { categoryId: true, limitCents: true } });
+    expect(limits).toEqual([
+      { categoryId: coffee, limitCents: 525 },
+      { categoryId: groceries.id, limitCents: 4775 },
+    ]);
+
+    const budgets = JSON.parse((await callTool(token, "get_budgets", { suggest: true })).text);
+    expect(budgets.suggestions.currentBudgets).toEqual(expect.arrayContaining([{ categoryId: coffee, limitCents: 525 }]));
+    expect(JSON.parse((await callTool(token, "get_budgets", {})).text).suggestions).toBeUndefined();
+
+    expect(JSON.parse((await callTool(token, "set_safe_to_spend", { bufferDays: 7, zeroBased: true })).text)).toEqual({ bufferDays: 7, zeroBased: true });
+    await callTool(token, "set_safe_to_spend", { bufferDays: null });
+    expect(await db.user.findUniqueOrThrow({ where: { id: user.id } })).toMatchObject({ safeToSpendBufferDays: null, zeroBasedBudgeting: true });
   });
 
   it("will not let a change reach another person's entry", async () => {

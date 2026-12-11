@@ -316,7 +316,9 @@ Sections are defined once in `src/lib/settings-sections.ts` (sidebar, home list,
     directly, keeping the way the money moved), add, link, pair as a transfer or ignore one bank
     row (flagged Needs review), take or keep a change the bank made to an entry in the log, post (with this time's amount, waiting in Needs review) or skip a bill, add or change a
     recurring rule (pause, resume, mark a bill cancelled), add or change rules, categories
-    (never merged), budgets (never removed) and accounts, record a balance, add or change a
+    (never merged), budgets (never removed; suggested from recent months on request; an overspent
+    one covered from others' room) and accounts, Safe to spend's bill buffer and zero-based
+    switch, record a balance, add or change a
     savings goal and add to or take from it, mark money owed as paid back, plan a one-off, change
     it or record it when it happened (waiting in Needs review), dismiss an insight, close or
     reopen a month; each audit-logged as `mcp_change`.

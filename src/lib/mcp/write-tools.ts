@@ -3,7 +3,7 @@ import { z } from "zod";
 import { claimIdempotencyKey, IDEMPOTENCY_KEY_PATTERN, releaseIdempotencyKey } from "@/lib/api-v1/idempotency";
 import { createAccountFromApi, patchAccountFromApi } from "@/lib/api-v1/account-edits";
 import { parseBalanceBody, recordManualBalance } from "@/lib/api-v1/balances";
-import { patchBudgetFromApi } from "@/lib/api-v1/budget-edits";
+import { coverBudgetFromApi, patchBudgetFromApi } from "@/lib/api-v1/budget-edits";
 import { createCategoryFromApi, patchCategoryFromApi } from "@/lib/api-v1/category-edits";
 import { contributeFromApi, createGoalFromApi, updateGoalFromApi } from "@/lib/api-v1/goals";
 import { parseDismissBody } from "@/lib/api-v1/insights";
@@ -12,6 +12,7 @@ import { createPlanFromApi, updatePlanFromApi } from "@/lib/api-v1/planned";
 import { loadAppRecurring } from "@/lib/api-v1/recurring";
 import { createRuleFromApi, ruleRefusal, RULE_CADENCES, storedRuleBody, updateRuleFromApi } from "@/lib/api-v1/recurring-rules";
 import { parseDecisionBody } from "@/lib/api-v1/review-queue";
+import { patchSafeToSpendSettingsFromApi, serializeSafeToSpendSettings } from "@/lib/api-v1/safe-to-spend";
 import { createTransactionRuleFromApi, loadAppRule, patchTransactionRuleFromApi } from "@/lib/api-v1/transaction-rules";
 import {
   createTransactionFromApi,
@@ -861,6 +862,51 @@ export const WRITE_TOOLS: McpToolDefinition[] = [
       if (!result.ok) return refuse(result.error);
       await audit(caller, "set_budget", { type: "category", id: categoryId }, changes);
       return ok({ ok: true, categoryId, ...changes });
+    },
+  }),
+
+  defineTool({
+    name: "cover_budget",
+    title: "Cover an overspent budget",
+    description:
+      "Covers an expense category's overage this month from other budgets' room, as the Budgets card's Cover dialog does: its budget goes up and each source's goes down by the amounts given, for this month on. Refused when a source has less room left than asked, the total is more than the overage, or the category is not over. See get_budgets first.",
+    writes: true,
+    replaces: true,
+    input: z.object({
+      categoryId: id.describe("The overspent category."),
+      from: z
+        .array(z.object({ categoryId: id, amountCents: z.number().int().min(1).max(MAX_AMOUNT_CENTS) }))
+        .min(1)
+        .max(50)
+        .describe("Each budget to take room from, and how much in integer cents."),
+    }),
+    run: async (user, { categoryId, from }, caller) => {
+      const result = await coverBudgetFromApi(prisma, user, categoryId, { from });
+      if (!result.ok) return refuse(result.error);
+      await audit(caller, "cover_budget", { type: "category", id: categoryId }, { from });
+      return ok({ ok: true, categoryId, coveredCents: from.reduce((sum, row) => sum + row.amountCents, 0) });
+    },
+  }),
+
+  defineTool({
+    name: "set_safe_to_spend",
+    title: "Change Safe to spend settings",
+    description:
+      "Changes how Safe to spend is worked out, as its card does: `bufferDays` also holds back next month's bills due within that many days (rent on the 1st, seen from the 28th; null turns it off), and `zeroBased` shows \"To assign\" instead (every dollar of income given a budget). get_month_summary shows the current settings and the number.",
+    writes: true,
+    replaces: true,
+    input: z.object({
+      bufferDays: z.number().int().min(1).max(60).nullable().optional(),
+      zeroBased: z.boolean().optional(),
+    }),
+    run: async (user, args, caller) => {
+      const changes = defined(args);
+      if (Object.keys(changes).length === 0) return refuse("Name at least one thing to change.");
+      const result = await patchSafeToSpendSettingsFromApi(prisma, user.id, changes);
+      if (!result.ok) return refuse(result.error);
+      await audit(caller, "set_safe_to_spend", { type: "user", id: user.id }, changes);
+      const settings = await serializeSafeToSpendSettings(prisma, user);
+      return ok({ bufferDays: settings.bufferDays, zeroBased: settings.zeroBased });
     },
   }),
 
