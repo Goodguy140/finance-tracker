@@ -15,15 +15,22 @@ export type McpConsentProps = {
   /** The host the sign-in returns to; "this computer" for a loopback address. */
   returnHost: string;
   loopback: boolean;
+  /** The app asked to make changes too, so "Also let it make changes" starts ticked. */
+  askedForChanges: boolean;
   email: string;
   /** The query this page was opened with, posted back so the action checks it all again. */
   query: Record<string, string>;
   cancelUrl: string;
 };
 
-/** The question on `/oauth/authorize`: let this AI app read your finances, or not. */
-export function McpAuthorizeConsent({ appHost, appName, returnHost, loopback, email, query, cancelUrl }: McpConsentProps) {
+/**
+ * The question on `/oauth/authorize`: let this AI app read your finances, or not, and whether
+ * it may also make the write tools' small changes. That box is the person's to tick: it starts
+ * ticked only when the app asked, and unticking it grants read alone.
+ */
+export function McpAuthorizeConsent({ appHost, appName, returnHost, loopback, askedForChanges, email, query, cancelUrl }: McpConsentProps) {
   const confirmIdentity = useConfirmIdentity();
+  const [allowChanges, setAllowChanges] = useState(askedForChanges);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [returnUrl, setReturnUrl] = useState<string | null>(null);
@@ -38,6 +45,7 @@ export function McpAuthorizeConsent({ appHost, appName, returnHost, loopback, em
       if (!(await confirmIdentity())) return;
       const formData = new FormData();
       for (const [key, value] of Object.entries(query)) formData.set(key, value);
+      formData.set("allowChanges", allowChanges ? "1" : "0");
       const result = await approveMcpConnectionAction(formData);
       if (isActionFailure(result)) {
         setError(result.error);
@@ -70,7 +78,7 @@ export function McpAuthorizeConsent({ appHost, appName, returnHost, loopback, em
   return (
     <div className="space-y-4">
       <p className="text-sm text-slate-200">
-        Let <strong className="text-slate-100">{label}</strong> read the finances of{" "}
+        Let <strong className="text-slate-100">{label}</strong> {allowChanges ? "read and change" : "read"} the finances of{" "}
         <strong className="text-slate-100">{email}</strong>?
       </p>
       <div className="space-y-2 text-sm text-slate-400">
@@ -78,9 +86,23 @@ export function McpAuthorizeConsent({ appHost, appName, returnHost, loopback, em
           <span className="text-slate-300">It can see:</span> your transactions, budgets, accounts and balances, bills,
           reports, insights, goals and the bank review queue.
         </p>
+        <label className="flex items-start gap-2 rounded-lg border border-slate-800 bg-slate-950/40 px-3 py-2 text-slate-300">
+          <input
+            type="checkbox"
+            name="allowChanges"
+            checked={allowChanges}
+            onChange={(event) => setAllowChanges(event.target.checked)}
+            className="mt-1"
+          />
+          <span>
+            Also let it make changes: add an entry (it waits in Needs review), change an entry&apos;s category, tags, note,
+            title or date, post or skip a bill, add money to a savings goal, dismiss an insight and close a month.
+          </span>
+        </label>
         <p>
-          <span className="text-slate-300">It can&apos;t:</span> change or delete anything, connect banks, change how you
-          sign in, or use admin controls. Whatever it reads becomes part of your chat with it.
+          <span className="text-slate-300">It can&apos;t:</span> {allowChanges ? "delete anything, change amounts or accounts" : "change or delete anything"},
+          {" "}connect banks, decide bank rows, change settings or how you sign in, or use admin controls. Whatever it reads
+          becomes part of your chat with it.
         </p>
         <p>It stays connected until you disconnect it under Settings → Security, or it goes 30 days unused.</p>
       </div>

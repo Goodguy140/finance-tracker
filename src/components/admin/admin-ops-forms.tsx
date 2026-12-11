@@ -132,7 +132,7 @@ export function AdminMcpConnectorsForm({
           label="Let people connect AI apps such as Claude"
           description={
             status.value
-              ? "On: each person can allow Claude to read their own finances, after confirming it's them. It can't change anything."
+              ? "On: each person can allow Claude to read their own finances, and if they tick it, make small changes that never delete, after confirming it's them."
               : "Off: no AI app can connect. Turning it off ends every existing connection."
           }
           defaultChecked={status.value}

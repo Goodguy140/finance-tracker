@@ -7,7 +7,7 @@ import { SettingsCard, SettingsPage } from "@/components/settings/ui";
 import { APP_DEVICE_IDLE_DAYS, listAppDevices } from "@/lib/app-devices";
 import { MFA_STEP_UP_MAX_AGE_MS } from "@/lib/auth-constants";
 import { MCP_CONNECTION_IDLE_DAYS } from "@/lib/mcp/config";
-import { listMcpConnections } from "@/lib/mcp/oauth";
+import { listMcpConnections, mcpScopesIncludeWrite } from "@/lib/mcp/oauth";
 import { getMcpConnectorsEnabled } from "@/lib/ops-settings";
 import { getAuthentikProvider, getGoogleProvider } from "@/lib/oauth-provider-config";
 import { prisma } from "@/lib/prisma";
@@ -100,7 +100,7 @@ export default async function SecuritySettingsPage({ searchParams }: { searchPar
         <SettingsCard
           id="connected-ai-apps"
           title="Connected AI apps"
-          description="AI apps such as Claude that you allowed to read your finances."
+          description="AI apps such as Claude that you allowed to read your finances, and to make changes where it says so."
         >
           <ConnectedAiApps
             enabled={aiEnabled}
@@ -109,7 +109,7 @@ export default async function SecuritySettingsPage({ searchParams }: { searchPar
               id: c.id,
               host: c.clientHost,
               name: c.clientName,
-              access: "Read only",
+              access: mcpScopesIncludeWrite(c.scopes.split(" ")) ? "Read and change" : "Read only",
               returnsTo: returnsTo(c.redirectUri),
               createdAt: c.createdAt.toISOString(),
               lastUsedAt: c.lastUsedAt ? c.lastUsedAt.toISOString() : null,

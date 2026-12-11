@@ -287,7 +287,8 @@ Sections are defined once in `src/lib/settings-sections.ts` (sidebar, home list,
     `src/components/mfa/second-factor.tsx`, `TotpCredential` table. **Signed-in apps** (phones
     signed in to the phone app, each with Sign out; `settings/signed-in-apps.tsx`)
   - **Connected AI apps** (Settings → Security; shown once an admin turns AI apps on): apps such
-    as Claude that the person let read their finances, with where each returns, when it connected
+    as Claude that the person let read their finances (and make changes, where it says "Read and
+    change"), with where each returns, when it connected
     and was last used, and Disconnect (`settings/connected-ai-apps.tsx`, `actions/mcp-connections.ts`).
     They connect at `/oauth/authorize`, a signed-in Allow page that names the app and what it can
     and can't see and needs Confirm it's you (`mcp-authorize-consent.tsx`). Behind it the server is
@@ -301,7 +302,10 @@ Sections are defined once in `src/lib/settings-sections.ts` (sidebar, home list,
     with totals; one transaction; spending by category; budgets; upcoming bills and recurring
     rules; net worth and an account's register; reports (overview, year end, monthly review);
     a category's or payee's trend; insights and the score; goals and debt payoff; the bank review
-    queue (look only)
+    queue (look only). Write tools, when the person ticked "Also let it make changes" on the Allow page
+    (`finance:write`; `src/lib/mcp/write-tools.ts`): add an entry (waits in Needs review),
+    change an entry's category, tags, note, title or date, post or skip a bill, add to a savings
+    goal, dismiss an insight, close or reopen a month; each audit-logged as `mcp_change`
   - **Inactivity lock** (Settings → Security, per user, off by default): after 1 minute to 24 hours
     with no input in any tab, asks "Are you still here?" with a countdown and Stay signed in (15 s
     to 5 min before, or not at all), then signs the browser out and blurs the page behind an in-page

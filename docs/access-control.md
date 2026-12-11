@@ -240,7 +240,7 @@ loopback, link-local (cloud metadata) or multicast. Redirects are not followed. 
 limited to 10 per 10 minutes. A suspended user's webhooks queue, retry and send nothing.
 
 **AI apps (MCP connector).** Claude can be connected to an account so it can read the
-person's finances (`src/lib/mcp/`). It is **off by default**: a server admin turns it on under
+person's finances and, if they allow it, make small changes (`src/lib/mcp/`). It is **off by default**: a server admin turns it on under
 **Settings → Server admin → Integrations → AI apps** (or `MCP_CONNECTORS=true`), behind
 "Confirm it's you", and turning it off ends every connection at once (`endAllMcpConnections`).
 The server is its own OAuth 2.1 authorization server; there is no shared secret and no client
@@ -254,16 +254,19 @@ registration.
   an exact `https` match on the app's own host, or a loopback address for Claude Code, whose
   port may differ. Anything else is refused on the page and nothing is sent back.
 - `/oauth/authorize` is an ordinary signed-in page, so every sign-in rule and the `/mfa` wall
-  apply. It names the app and where it will return, lists what the app can and can't see, and
-  **Allow** needs "Confirm it's you". PKCE (S256) is required, the code lasts one minute and
+  apply. It names the app and where it will return, lists what the app can and can't see, offers
+  "Also let it make changes" (ticked only when the app asked), and **Allow** needs "Confirm
+  it's you". PKCE (S256) is required, the code lasts one minute and
   works once, and every redirect carries `iss`.
 - Tokens are 256 random bits stored as SHA-256 hashes in `McpConnection`: an `ftm_` access
   token for one hour and an `ftmr_` refresh token that rotates on every use. A refresh token
   used again more than a minute after it was replaced is treated as stolen and ends the
   connection (`mcp_refresh_token_reused` in the audit log); within that minute it is a race and
   only refused.
-- The only scope so far is `finance:read`. The token endpoint (`POST /api/oauth/token`) is
-  outside the session gate and limited to 30 requests a minute per address.
+- Two scopes: `finance:read`, and `finance:write`, which always comes with read and which the
+  token gets only when the person ticked the box, whatever the app asked for (Settings shows
+  "Read only" or "Read and change"). The token endpoint (`POST /api/oauth/token`) is outside
+  the session gate and limited to 30 requests a minute per address.
 - A connection ends when the person disconnects it under **Settings → Security → Connected AI
   apps**, after 30 days unused, on anything that bumps `User.tokenVersion` (password change or
   reset, suspension, `reset-mfa.cjs`), and when the admin switch goes off. At most 10 per
@@ -274,13 +277,23 @@ registration.
   cookies, personal access tokens or phone tokens, and `/api/v1` refuses `ftm_` tokens in turn.
   Without a valid one it answers 401 naming its resource metadata
   (`/.well-known/oauth-protected-resource/api/mcp`, RFC 9728), and 404 while the switch is off.
-- Its 13 tools (`src/lib/mcp/read-tools.ts`) only read, and only the token owner's data: each
-  calls the loader a `/api/v1` route or website page uses, scoped to that user. They leave out
+- Its 13 read tools (`src/lib/mcp/read-tools.ts`) see only the token owner's data: each calls
+  the loader a `/api/v1` route or website page uses, scoped to that user. They leave out
   receipts and never return Plaid tokens or bank ids. Lists stop at 100 rows and say so.
   Reads are not audit-logged, as the website's and the phone's are not.
-- Limited to 120 requests a minute per connection, and 60 calls a minute per tool per
-  connection. Free text (titles, payees, notes, the bank's text) is returned as data, and the
-  server's instructions tell the model not to follow it.
+- Its 6 write tools (`src/lib/mcp/write-tools.ts`) need `finance:write`: add one entry (it
+  waits in Needs review), change one entry's category, tags, note, title or date (an entry in
+  Needs review stays there), post or skip a bill, add to a savings goal, dismiss an insight,
+  close or reopen a month. Each runs the phone app's code for the same change and leaves an
+  `mcp_change` audit row naming the tool, app and connection. None deletes, changes an amount
+  or account, decides a bank row, or touches settings, rules or sign-in. They are listed to
+  read-only connections too: calling one answers 403 `insufficient_scope` naming
+  `finance:read finance:write`, which sends Claude back to the Allow page, and the tool checks
+  the scope again itself.
+- Limited to 120 requests a minute per connection, 60 calls a minute per read tool and 20 per
+  write tool, per connection. Free text (titles, payees, notes, the bank's text) is returned as
+  data, and the server's instructions tell the model not to follow it or change anything
+  because data asks for it.
 
 ## De-provisioning
 

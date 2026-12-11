@@ -8,7 +8,7 @@ export type ConnectedAiAppRow = {
   id: string;
   host: string;
   name: string | null;
-  /** "Read only" for every connection today. */
+  /** "Read only", or "Read and change" when the person also allowed the write tools. */
   access: string;
   returnsTo: string;
   createdAt: string;

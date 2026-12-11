@@ -10,12 +10,17 @@ import { getWebAuthnRp } from "@/lib/webauthn-rp";
  */
 
 export const MCP_SCOPES = {
-  /** Every read tool. There is deliberately no write scope yet. */
+  /** Every read tool. */
   read: "finance:read",
+  /**
+   * The write tools: small, one-entry changes (`write-tools.ts`). Always granted with `read`,
+   * and only when the person ticks "Also let it make changes" on the Allow page.
+   */
+  write: "finance:write",
 } as const;
 
 /** Scopes a token can carry. */
-export const SUPPORTED_MCP_SCOPES: readonly string[] = [MCP_SCOPES.read];
+export const SUPPORTED_MCP_SCOPES: readonly string[] = [MCP_SCOPES.read, MCP_SCOPES.write];
 
 /**
  * Asked for by clients that want a refresh token. Every connection gets one, so this adds
