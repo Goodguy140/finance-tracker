@@ -292,14 +292,15 @@ registration.
   self-contained page in the host's sandbox that loads nothing from anywhere (its declared
   content policy allows no outside origin), never calls a tool, and puts every name on the page
   as text, never as markup.
-- Its 24 write tools (`src/lib/mcp/write-tools.ts`) need `finance:write`: add one entry (it
+- Its 25 write tools (`src/lib/mcp/write-tools.ts`) need `finance:write`: add one entry (it
   waits in Needs review), take back an entry it added with `add_transaction` while it still waits
   in Needs review (kept for the website's 15-minute Undo, which the tool can also run for what it
   removed), change one entry as the phone does (amount, accounts, dates, category,
   tags, note, title, split lines, money owed back; an entry in Needs review stays there), count it
-  as an expense, income or transfer, or unpair a transfer, add, link or ignore one bank row from
-  the review queue (what it books or links is flagged Needs review; ignoring cannot be undone, so
-  the tool is marked destructive), post (waiting in Needs review) or skip a bill, add a recurring
+  as an expense, income or transfer, or unpair a transfer, add, link, pair or ignore one bank row
+  from the review queue (what it books, links or pairs is flagged Needs review; ignoring cannot be
+  undone, so the tool is marked destructive), take or keep a change the bank made to an entry
+  already in the log (only one waiting in the queue; a taken one is flagged Needs review), post (waiting in Needs review) or skip a bill, add a recurring
   rule or change one (any of its fields;
   pause, resume, or mark a bill cancelled with the provider), add or change a categorisation
   rule, add a category or rename, group or mark one need or want (a rename into another

@@ -29,7 +29,7 @@ import { dismissInsight } from "@/lib/insights/dismiss";
 import { defineTool, type McpToolDefinition, type ToolCaller, type ToolOutcome } from "@/lib/mcp/read-tools";
 import { MAX_AMOUNT_CENTS } from "@/lib/money";
 import { currentYmdInTimeZone } from "@/lib/period-month";
-import { decideStagedRow, ReviewDecisionError } from "@/lib/plaid/review-decisions";
+import { applyStagedRevision, decideStagedRow, dismissStagedRevision, pairStagedTransfers, ReviewDecisionError } from "@/lib/plaid/review-decisions";
 import { prisma } from "@/lib/prisma";
 import { isOccurrenceRace, postRecurringOccurrence, RecurringOccurrenceError, type PostOutcome } from "@/lib/recurring-post";
 import { cancelSubscription, setRecurringRuleEnabled } from "@/lib/recurring-rules";
@@ -661,20 +661,35 @@ export const WRITE_TOOLS: McpToolDefinition[] = [
 
   defineTool({
     name: "decide_bank_row",
-    title: "Add, link or ignore a bank row",
+    title: "Add, link, pair or ignore a bank row",
     description:
-      "Decides one row from get_review_queue, as the website's queue buttons do. Only decide rows the person asked you to. `add` books it as a new entry, with the row's proposed category unless `categoryId` is given; `countAs` books it as an expense, income or transfer instead of what the sync guessed. `link` joins it to an entry already in the log (`transactionId`, usually the row's `match`), so nothing is counted twice. `ignore` takes it out of the queue for good. An entry you add or link is flagged Needs review so the person can check it. One row per call.",
+      "Decides one row from get_review_queue, as the website's queue buttons do. Only decide rows the person asked you to. `add` books it as a new entry, with the row's proposed category unless `categoryId` is given; `countAs` books it as an expense, income or transfer instead of what the sync guessed. `link` joins it to an entry already in the log (`transactionId`, usually the row's `match`), so nothing is counted twice. `pair` books it and another row as the two sides of one transfer between the person's accounts (`peerRowId`, usually the row's `transferPair.id`). `ignore` takes it out of the queue for good. An entry you add, link or pair is flagged Needs review so the person can check it. One row (or one pair) per call.",
     writes: true,
     // `ignore` cannot be taken back from the website.
     replaces: true,
     input: z.object({
       rowId: id.describe("The row's `id` from get_review_queue."),
-      decision: z.enum(["add", "link", "ignore"]),
+      decision: z.enum(["add", "link", "pair", "ignore"]),
       countAs: z.enum(["expense", "income", "transfer"]).optional().describe("add only: book it as this instead of the row's `type`."),
       categoryId: id.optional().describe("add only: the category, of the kind it is booked as. Left out, the row's proposal."),
       transactionId: id.optional().describe("link only: the entry in the log it is."),
+      peerRowId: id.optional().describe("pair only: the row for the other side of the transfer."),
     }),
-    run: async (user, { rowId, ...body }, caller) => {
+    run: async (user, { rowId, peerRowId, ...body }, caller) => {
+      if (body.decision === "pair") {
+        if (!peerRowId) return refuse("Give `peerRowId`, the row for the other side of the transfer.");
+        let legIds: [string, string];
+        try {
+          legIds = await pairStagedTransfers(user.id, rowId, peerRowId);
+        } catch (err) {
+          if (err instanceof ReviewDecisionError) return refuse(err.message);
+          throw err;
+        }
+        await prisma.transaction.updateMany({ where: { id: { in: legIds }, userId: user.id }, data: { needsReview: true } });
+        await audit(caller, "decide_bank_row", { type: "transaction", id: legIds[0] }, { decision: "pair", stagedIds: [rowId, peerRowId], transactionIds: legIds });
+        return ok({ decision: "pair", transactionIds: legIds });
+      }
+      if (peerRowId) return refuse("`peerRowId` goes with the pair decision only.");
       const parsed = parseDecisionBody(defined(body));
       if (!parsed.ok) return refuse(parsed.error);
       let transactionId: string | null;
@@ -697,6 +712,37 @@ export const WRITE_TOOLS: McpToolDefinition[] = [
       if (!transaction) return ok({ decision: body.decision, transactionId });
       const { attachments: _attachments, ...rest } = transaction;
       return ok({ decision: body.decision, transaction: rest });
+    },
+  }),
+
+  defineTool({
+    name: "decide_bank_change",
+    title: "Take or decline a bank's change",
+    description:
+      "Settles one of get_review_queue's `revisions`: the bank changed an entry that is already in the log, usually its amount. `take` gives the entry the bank's values (it is then flagged Needs review); `keep` keeps what the person has. Only when the person says which.",
+    writes: true,
+    replaces: true,
+    input: z.object({ revisionId: id.describe("The revision's `id` from get_review_queue."), action: z.enum(["take", "keep"]) }),
+    run: async (user, { revisionId, action }, caller) => {
+      // Only a change waiting in the queue: taking the bank's values on any other row would undo the person's edits.
+      const waiting = await prisma.plaidStagedTransaction.findFirst({
+        where: { id: revisionId, userId: user.id, revisedAfterResolveAt: { not: null } },
+        select: { resolvedTransactionId: true },
+      });
+      if (!waiting) return refuse("No bank change waiting with that id.");
+      try {
+        if (action === "take") await applyStagedRevision(user.id, revisionId);
+        else await dismissStagedRevision(user.id, revisionId);
+      } catch (err) {
+        if (err instanceof ReviewDecisionError) return refuse(err.message);
+        throw err;
+      }
+      const transactionId = waiting.resolvedTransactionId;
+      if (action === "take" && transactionId) {
+        await prisma.transaction.updateMany({ where: { id: transactionId, userId: user.id }, data: { needsReview: true } });
+      }
+      await audit(caller, "decide_bank_change", { type: "plaid_staged_transaction", id: revisionId }, { action, transactionId });
+      return ok({ action, transactionId });
     },
   }),
 

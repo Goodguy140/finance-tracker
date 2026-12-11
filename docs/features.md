@@ -313,8 +313,8 @@ Sections are defined once in `src/lib/settings-sections.ts` (sidebar, home list,
     change an entry as the phone does (amount, account, a transfer's other account, dates,
     category, tags, note, title, split lines, money owed back), count it as an expense, income or
     transfer or unpair a transfer (`src/lib/entry-type.ts`, which also switches expense and income
-    directly, keeping the way the money moved), add, link or ignore one bank row
-    (flagged Needs review), post (with this time's amount, waiting in Needs review) or skip a bill, add or change a
+    directly, keeping the way the money moved), add, link, pair as a transfer or ignore one bank
+    row (flagged Needs review), take or keep a change the bank made to an entry in the log, post (with this time's amount, waiting in Needs review) or skip a bill, add or change a
     recurring rule (pause, resume, mark a bill cancelled), add or change rules, categories
     (never merged), budgets (never removed) and accounts, record a balance, add or change a
     savings goal and add to or take from it, mark money owed as paid back, plan a one-off, change
