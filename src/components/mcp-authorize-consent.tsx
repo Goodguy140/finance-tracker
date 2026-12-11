@@ -86,24 +86,29 @@ export function McpAuthorizeConsent({ appHost, appName, returnHost, loopback, as
           <span className="text-slate-300">It can see:</span> your transactions, budgets, accounts and balances, bills,
           reports, insights, goals and the bank review queue.
         </p>
-        <label className="flex items-start gap-2 rounded-lg border border-slate-800 bg-slate-950/40 px-3 py-2 text-slate-300">
-          <input
-            type="checkbox"
-            name="allowChanges"
-            checked={allowChanges}
-            onChange={(event) => setAllowChanges(event.target.checked)}
-            className="mt-1"
-          />
-          <span>
-            Also let it make changes: add an entry (it waits in Needs review), change an entry&apos;s category, tags, note,
-            title or date, add, link or ignore a bank row in your review queue (what it books waits in Needs review), post or
-            skip a bill, add or change a recurring bill, pay or transfer (or pause it), add money to a savings goal, dismiss
-            an insight and close a month.
-          </span>
-        </label>
+        <div className="rounded-lg border border-slate-800 bg-slate-950/40 px-3 py-2">
+          <label className="flex items-start gap-2 text-slate-300">
+            <input
+              type="checkbox"
+              name="allowChanges"
+              checked={allowChanges}
+              onChange={(event) => setAllowChanges(event.target.checked)}
+              className="mt-1"
+            />
+            <span>Also let it make changes, one at a time:</span>
+          </label>
+          <ul className="mt-1 list-disc space-y-0.5 pl-10">
+            <li>add entries and change an entry&apos;s category, tags, note, title or date</li>
+            <li>add, link or ignore rows in your bank review queue</li>
+            <li>post or skip bills, and add or change recurring bills, pay and transfers</li>
+            <li>add or change rules, categories, budgets and accounts, and record a balance</li>
+            <li>add money to a savings goal, dismiss an insight and close a month</li>
+          </ul>
+          <p className="mt-1 pl-6">What it adds, or books from the bank, waits in Needs review.</p>
+        </div>
         <p>
-          <span className="text-slate-300">It can&apos;t:</span> {allowChanges ? "delete anything, change an entry's amount or account" : "change or delete anything"},
-          {" "}connect or sync banks, change settings or how you sign in, or use admin controls. Whatever it reads
+          <span className="text-slate-300">It can&apos;t:</span> {allowChanges ? "delete or merge anything, change an entry's amount or account" : "change or delete anything"},
+          {" "}connect or sync banks, change security settings or how you sign in, or use admin controls. Whatever it reads
           becomes part of your chat with it.
         </p>
         <p>It stays connected until you disconnect it under Settings → Security, or it goes 30 days unused.</p>

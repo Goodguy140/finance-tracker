@@ -11,6 +11,7 @@ import {
 import type { User } from "@prisma/client";
 import { mcpResourceUrl, mcpResourceMetadataUrl, MCP_SCOPES } from "@/lib/mcp/config";
 import { authenticateMcpAccessToken } from "@/lib/mcp/oauth";
+import { PROMPTS, promptResult } from "@/lib/mcp/prompts";
 import { READ_TOOLS, type McpToolDefinition, type ToolOutcome } from "@/lib/mcp/read-tools";
 import { WRITE_TOOLS } from "@/lib/mcp/write-tools";
 import { getMcpConnectorsEnabled } from "@/lib/ops-settings";
@@ -29,7 +30,7 @@ const SERVER_INFO = { name: "finance-tracker", title: "Finance Tracker", version
 export function mcpServerInstructions(canWrite: boolean): string {
   return [
     canWrite
-      ? "Access to one person's own finances in their Finance Tracker: read everything, and make small changes with the write tools, one entry or recurring rule at a time. Entries you add wait in their Needs review list. Nothing can be deleted."
+      ? "Access to one person's own finances in their Finance Tracker: read everything, and make small changes with the write tools, one thing at a time. Entries you add wait in their Needs review list. Nothing can be deleted."
       : "Read-only access to one person's own finances in their Finance Tracker. The write tools need the person to reconnect and allow changes.",
     "Amounts are integer cents (1234 = 12.34) in the currency each answer names; dates are YYYY-MM-DD in the person's time zone.",
     "An expense's positive amount is money out and a negative one a refund; a transfer moves money between two of their accounts and is neither spending nor income.",
@@ -110,7 +111,7 @@ function principalOf(authInfo: AuthInfo | undefined): McpPrincipal {
   return principal;
 }
 
-/** One request's server: the tools, bound to the token's user. */
+/** One request's server: the tools, bound to the token's user, and the ready-made prompts. */
 export function buildFinanceMcpServer(principal: McpPrincipal): McpServer {
   const server = new McpServer(SERVER_INFO, { instructions: mcpServerInstructions(canWrite(principal.scopes)) });
   // Write tools are listed on a read-only connection too, so Claude can offer them; calling one
@@ -130,6 +131,11 @@ export function buildFinanceMcpServer(principal: McpPrincipal): McpServer {
       },
       (args: unknown) => runTool(tool, principal, args),
     );
+  }
+  for (const prompt of PROMPTS) {
+    const config = { title: prompt.title, description: prompt.description };
+    if (prompt.args) server.registerPrompt(prompt.name, { ...config, argsSchema: prompt.args }, (args) => promptResult(prompt, args));
+    else server.registerPrompt(prompt.name, config, () => promptResult(prompt, {}));
   }
   return server;
 }

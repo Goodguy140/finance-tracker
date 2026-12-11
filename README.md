@@ -77,12 +77,14 @@ Most of these can also be set under **Settings → Server admin**; a value set i
 ### Connect Claude
 
 The server includes a remote MCP connector, so Claude (on the web, desktop and phone apps, and
-Claude Code) can read a person's own finances when they allow it, and make small changes if
-they also tick "Also let it make changes": add an entry (it waits in Needs review), change an
-entry's category, tags, note, title or date, add, link or ignore a bank row (what it books
-waits in Needs review), post or skip a bill, add or change a recurring
-bill, pay or transfer (or pause it), add to a savings goal, dismiss an insight, or close a
-month. It can never delete anything.
+Claude Code) can read a person's own finances when they allow it, and make changes one at a
+time if they also tick "Also let it make changes": add and edit entries, add, link or ignore
+bank rows in the review queue, post or skip bills and add or change recurring ones, add or
+change rules, categories, budgets and accounts, record a balance, add to a savings goal,
+dismiss an insight, or close a month. What it adds or books from the bank waits in Needs
+review. It can never delete or merge anything. The connector also offers four ready-made
+prompts in Claude's + menu: Monthly check-in, Find subscriptions I could cancel, Go through my
+bank queue, and Plan next month's budget.
 
 1. A server admin turns on **Settings → Server admin → Integrations → AI apps** (or sets
    `MCP_CONNECTORS=true`). That card shows the connector address, `<NEXTAUTH_URL>/api/mcp`.

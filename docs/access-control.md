@@ -277,20 +277,24 @@ registration.
   cookies, personal access tokens or phone tokens, and `/api/v1` refuses `ftm_` tokens in turn.
   Without a valid one it answers 401 naming its resource metadata
   (`/.well-known/oauth-protected-resource/api/mcp`, RFC 9728), and 404 while the switch is off.
-- Its 13 read tools (`src/lib/mcp/read-tools.ts`) see only the token owner's data: each calls
+- Its 14 read tools (`src/lib/mcp/read-tools.ts`) see only the token owner's data: each calls
   the loader a `/api/v1` route or website page uses, scoped to that user. They leave out
   receipts and never return Plaid tokens or bank ids. Lists stop at 100 rows and say so.
   Reads are not audit-logged, as the website's and the phone's are not.
-- Its 9 write tools (`src/lib/mcp/write-tools.ts`) need `finance:write`: add one entry (it
+- Its 17 write tools (`src/lib/mcp/write-tools.ts`) need `finance:write`: add one entry (it
   waits in Needs review), change one entry's category, tags, note, title or date (an entry in
   Needs review stays there), add, link or ignore one bank row from the review queue (what it
   books or links is flagged Needs review; ignoring cannot be undone, so the tool is marked
   destructive), post or skip a bill, add a recurring rule or change one (any of its fields;
-  pause, resume, or mark a bill cancelled with the provider), add to a savings goal, dismiss an
-  insight, close or reopen a month. Each runs the phone app's code for the same change and
-  leaves an `mcp_change` audit row naming the tool, app and connection. None deletes, changes
-  an entry's amount or account, connects or syncs a bank, or touches settings, categorisation
-  rules or sign-in. They are listed to
+  pause, resume, or mark a bill cancelled with the provider), add or change a categorisation
+  rule, add a category or rename, group or mark one need or want (a rename into another
+  category's name, which would merge them, is refused), set a monthly or yearly budget or
+  rollover (never remove one), add an account or change its settings (archiving included),
+  record a balance, add to a savings goal, dismiss an insight, close or reopen a month. Each
+  runs the phone app's code for the same change and leaves an `mcp_change` audit row naming the
+  tool, app and connection. None deletes or merges anything, changes an entry's amount or
+  account, applies a rule to past entries, connects or syncs a bank, or touches security,
+  sign-in, webhooks or admin settings. They are listed to
   read-only connections too: calling one answers 403 `insufficient_scope` naming
   `finance:read finance:write`, which sends Claude back to the Allow page, and the tool checks
   the scope again itself.
