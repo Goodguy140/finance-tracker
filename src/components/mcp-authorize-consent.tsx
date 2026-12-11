@@ -101,7 +101,7 @@ export function McpAuthorizeConsent({ appHost, appName, returnHost, loopback, as
             <li>add entries and change them: amount, account, category, dates, splits, tags, whether it&apos;s a transfer</li>
             <li>add, link, pair or ignore rows in your bank review queue, and take or keep the bank&apos;s changes</li>
             <li>post or skip bills, and add or change recurring bills, pay and transfers</li>
-            <li>add or change rules, categories, budgets and accounts, and record a balance</li>
+            <li>add or change rules, categories, budgets, Safe to spend settings and accounts, and record a balance</li>
             <li>add or change savings goals and one-off plans, mark money owed as paid back</li>
             <li>dismiss an insight and close a month</li>
           </ul>

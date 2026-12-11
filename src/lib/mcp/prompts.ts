@@ -73,7 +73,7 @@ export const PROMPTS: readonly McpPromptDefinition[] = [
     text: () =>
       [
         "Help me plan next month's budget in my Finance Tracker.",
-        "Use get_budgets for this month, get_reports (overview) for the last few months of spending by category, and get_upcoming_bills for the bills and pay due next month.",
+        "Use get_budgets for this month with suggest true (its suggestions come from the last 3 and 6 full months), get_reports (overview) for the trend, and get_upcoming_bills for the bills, pay and one-off plans due next month.",
         "Suggest a monthly budget for each spending category that has one or needs one, with the reason, and show what is left after bills and budgets compared with expected income.",
         "If I agree, set the budgets with set_budget.",
         ASK_FIRST,

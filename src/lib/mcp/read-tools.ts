@@ -3,6 +3,7 @@ import { z } from "zod";
 import { loadAppAccountPage, loadAppNetWorth, registerMonths } from "@/lib/api-v1/accounts";
 import { loadAppBillsForecast, parseForecastQuery } from "@/lib/api-v1/bills-forecast";
 import { loadAppBudgets } from "@/lib/api-v1/budgets";
+import { loadAppBudgetSuggestions } from "@/lib/api-v1/category-edits";
 import { serializeCategoryTrend, serializeMerchant } from "@/lib/api-v1/category-merchant";
 import { serializeDebtPayoff } from "@/lib/api-v1/debt-payoff";
 import { serializeGoals } from "@/lib/api-v1/goals";
@@ -238,12 +239,19 @@ export const READ_TOOLS: McpToolDefinition[] = [
     name: "get_budgets",
     title: "Budgets",
     description:
-      "Each category's budget against what was spent for a month, the year to date or a custom range (rollover included), with the totals and yearly budgets kept as sinking funds.",
-    input: z.object(periodShape),
-    run: async (user, args) => {
-      const parsed = periodOf(user, args);
+      "Each category's budget against what was spent for a month, the year to date or a custom range (rollover included), with the totals and yearly budgets kept as sinking funds. `suggest: true` adds the website's Suggest budgets: a monthly amount per expense category from the last 3 and the last 6 full months (the typical month, spikes passed over), with each month's spend and average income.",
+    input: z.object({
+      ...periodShape,
+      suggest: z.boolean().optional().describe("Also return suggested monthly budgets from recent spending."),
+    }),
+    run: async (user, { suggest, ...period }) => {
+      const parsed = periodOf(user, period);
       if (!parsed.ok) return refuse(parsed.error);
-      return ok(await loadAppBudgets(user, parsed.period));
+      const [budgets, suggestions] = await Promise.all([
+        loadAppBudgets(user, parsed.period),
+        suggest ? loadAppBudgetSuggestions(prisma, user) : null,
+      ]);
+      return ok(suggestions ? { ...budgets, suggestions } : budgets);
     },
   }),
 

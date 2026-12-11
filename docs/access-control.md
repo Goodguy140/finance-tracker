@@ -292,7 +292,7 @@ registration.
   self-contained page in the host's sandbox that loads nothing from anywhere (its declared
   content policy allows no outside origin), never calls a tool, and puts every name on the page
   as text, never as markup.
-- Its 25 write tools (`src/lib/mcp/write-tools.ts`) need `finance:write`: add one entry (it
+- Its 27 write tools (`src/lib/mcp/write-tools.ts`) need `finance:write`: add one entry (it
   waits in Needs review), take back an entry it added with `add_transaction` while it still waits
   in Needs review (kept for the website's 15-minute Undo, which the tool can also run for what it
   removed), change one entry as the phone does (amount, accounts, dates, category,
@@ -305,7 +305,8 @@ registration.
   pause, resume, or mark a bill cancelled with the provider), add or change a categorisation
   rule, add a category or rename, group or mark one need or want (a rename into another
   category's name, which would merge them, is refused), set a monthly or yearly budget or
-  rollover (never remove one), add an account or change its settings (archiving included),
+  rollover (never remove one), cover an overspent budget from others' room, change Safe to
+  spend's bill buffer or zero-based switch, add an account or change its settings (archiving included),
   record a balance, add or change a savings goal and add to or take from it, mark money owed as
   paid back, add or change a one-off plan or record one that happened (it waits in Needs review),
   dismiss an insight, close or reopen a month. Each
