@@ -112,6 +112,7 @@ export {
   updatePublicSignupAction,
   updateOperationsSettingsAction,
   updatePlaidSyncIntervalAction,
+  updateMcpConnectorsAction,
   updateBackupSettingsAction,
   backupDatabaseNowAction,
 } from "./actions/admin-ops";

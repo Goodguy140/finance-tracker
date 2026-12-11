@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { AUDIT_ACTIONS, recordAuditLog } from "@/lib/audit-log";
 import { createDatabaseBackup } from "@/lib/database-backups";
+import { endAllMcpConnections } from "@/lib/mcp/oauth";
 import {
   OPS_SETTING_KEYS,
   getOpsSettingsStatus,
@@ -82,6 +83,19 @@ export const updateOperationsSettingsAction = formAction(async (formData: FormDa
     });
   }
   await saveOpsSettings(changes, "operations");
+});
+
+/**
+ * Settings → Server admin → Integrations → AI apps. Turning it on opens a new way into every
+ * account's data (each person still has to allow it), so it needs "confirm it's you". Turning
+ * it off ends every connection, so switching it back on later revives none of them.
+ */
+export const updateMcpConnectorsAction = formAction(async (formData: FormData) => {
+  await requireAdmin();
+  await requireRecentIdentity();
+  const on = getFormValue(formData, "mcpConnectors") === "true";
+  await saveOpsSettings([{ name: "mcpConnectors", value: on ? "true" : "false" }], "integrations");
+  if (!(await getOpsSettingsStatus()).mcpConnectors.value) await endAllMcpConnections();
 });
 
 export const updatePlaidSyncIntervalAction = formAction(async (formData: FormData) => {

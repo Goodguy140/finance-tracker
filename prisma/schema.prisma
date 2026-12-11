@@ -197,6 +197,8 @@ model User {
   appDevices                AppDevice[]
   appPushTokens             AppPushToken[]
   appSignInCodes            AppSignInCode[]
+  mcpConnections            McpConnection[]
+  mcpAuthCodes              McpAuthCode[]
   appBankLinks              AppBankLink[]
   apiIdempotencyKeys        ApiIdempotencyKey[]
   webAuthnCredentials       WebAuthnCredential[]
@@ -489,6 +491,63 @@ model AppSignInCode {
   /// base64url(SHA-256(code_verifier)) as the app sent it.
   codeChallenge String
   deviceName    String
+  expiresAt     DateTime
+  createdAt     DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+/**
+ * An AI app (Claude) the user let into their data through the MCP connector (`/api/mcp`), by
+ * OAuth: `/oauth/authorize`, then `POST /api/oauth/token` (`src/lib/mcp/oauth.ts`). One row
+ * per connection. Both tokens live only with the app; these columns keep their SHA-256, as
+ * `AppDevice` does. The refresh token changes on every refresh, and presenting the one it
+ * replaced ends the connection, because that means it was copied. It stops working when
+ * disconnected (the row is deleted), after `MCP_CONNECTION_IDLE_DAYS` unused, when
+ * `User.tokenVersion` moves past `tokenVersion`, or when a server admin turns the feature off.
+ */
+model McpConnection {
+  id                       String    @id @default(cuid())
+  userId                   String
+  /// The OAuth client_id: the URL of the app's Client ID Metadata Document.
+  clientId                 String
+  /// The client_id's host, which is what names the app: its document's name is self-asserted.
+  clientHost               String
+  /// `client_name` from the document ("Claude", "Claude Code"), shown beside the host.
+  clientName               String?
+  /// Where the app's sign-in returned, shown in Settings.
+  redirectUri              String
+  /// Space-separated OAuth scopes: "finance:read".
+  scopes                   String
+  accessTokenHash          String?   @unique
+  accessTokenExpiresAt     DateTime?
+  refreshTokenHash         String    @unique
+  /// The refresh token the current one replaced, and when.
+  previousRefreshTokenHash String?   @unique
+  refreshedAt              DateTime?
+  tokenVersion             Int
+  lastUsedAt               DateTime?
+  createdAt                DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+/// The one-time code `/oauth/authorize` hands an AI app to trade for tokens, for one minute.
+model McpAuthCode {
+  id            String   @id @default(cuid())
+  userId        String
+  codeHash      String   @unique
+  clientId      String
+  clientHost    String
+  clientName    String?
+  redirectUri   String
+  /// base64url(SHA-256(code_verifier)) as the app sent it.
+  codeChallenge String
+  scopes        String
   expiresAt     DateTime
   createdAt     DateTime @default(now())
 

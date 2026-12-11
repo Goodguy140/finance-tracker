@@ -3,6 +3,7 @@
 import {
   backupDatabaseNowAction,
   updateBackupSettingsAction,
+  updateMcpConnectorsAction,
   updateOperationsSettingsAction,
   updatePlaidSyncIntervalAction,
   updatePublicSignupAction,
@@ -102,6 +103,52 @@ export function AdminSignupPolicyForm({ status }: { status: ResolvedSetting<bool
         />
         <button className={primaryBtnClass} disabled={pinned}>
           Save sign-up policy
+        </button>
+      </SettingCard>
+    </ServerActionForm>
+  );
+}
+
+/**
+ * Integrations → AI apps: lets people connect Claude (`/api/mcp`). Off by default; the address
+ * shown is what each person pastes into Claude's connector settings.
+ */
+export function AdminMcpConnectorsForm({
+  status,
+  connectorUrl,
+  connections,
+}: {
+  status: ResolvedSetting<boolean>;
+  connectorUrl: string;
+  connections: number;
+}) {
+  const pinned = status.source === "environment";
+  const confirmIdentity = useConfirmIdentity();
+  return (
+    <ServerActionForm action={updateMcpConnectorsAction} beforeSubmit={confirmIdentity}>
+      <SettingCard title="AI apps (MCP connector)" setting={status}>
+        <SwitchField
+          name="mcpConnectors"
+          label="Let people connect AI apps such as Claude"
+          description={
+            status.value
+              ? "On: each person can allow Claude to read their own finances, after confirming it's them. It can't change anything."
+              : "Off: no AI app can connect. Turning it off ends every existing connection."
+          }
+          defaultChecked={status.value}
+          disabled={pinned}
+        />
+        <div className="space-y-1 text-sm text-slate-300">
+          <p>Connector address to paste into Claude (Customize → Connectors → Add custom connector):</p>
+          <code className="block break-all rounded-lg border border-slate-800 bg-slate-950/60 px-2 py-1 text-xs text-slate-200">
+            {connectorUrl}
+          </code>
+          <p className="text-xs text-slate-500">
+            {connections === 1 ? "1 connection" : `${connections} connections`} across all accounts.
+          </p>
+        </div>
+        <button className={primaryBtnClass} disabled={pinned}>
+          Save AI apps setting
         </button>
       </SettingCard>
     </ServerActionForm>

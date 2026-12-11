@@ -286,6 +286,15 @@ Sections are defined once in `src/lib/settings-sections.ts` (sidebar, home list,
     you, where an in-page dialog asks for the code): `src/lib/totp.ts`, `totp-credentials.ts`,
     `src/components/mfa/second-factor.tsx`, `TotpCredential` table. **Signed-in apps** (phones
     signed in to the phone app, each with Sign out; `settings/signed-in-apps.tsx`)
+  - **Connected AI apps** (Settings → Security; shown once an admin turns AI apps on): apps such
+    as Claude that the person let read their finances, with where each returns, when it connected
+    and was last used, and Disconnect (`settings/connected-ai-apps.tsx`, `actions/mcp-connections.ts`).
+    They connect at `/oauth/authorize`, a signed-in Allow page that names the app and what it can
+    and can't see and needs Confirm it's you (`mcp-authorize-consent.tsx`). Behind it the server is
+    its own OAuth issuer: `/.well-known/oauth-authorization-server`, `POST /api/oauth/token`, apps
+    identified by client ID metadata documents from an allowlisted host (`claude.ai` by default);
+    `src/lib/mcp/` (`config.ts`, `client-metadata.ts`, `authorize.ts`, `oauth.ts`), `McpConnection`
+    and `McpAuthCode` tables
   - **Inactivity lock** (Settings → Security, per user, off by default): after 1 minute to 24 hours
     with no input in any tab, asks "Are you still here?" with a countdown and Stay signed in (15 s
     to 5 min before, or not at all), then signs the browser out and blurs the page behind an in-page
@@ -449,6 +458,9 @@ Nav `src/components/admin/admin-nav.tsx`; actions `actions/admin*.ts`.
   push for the iPhone app (the `.p8` key, key ID, team ID and bundle ID behind Confirm it's you,
   Send a test to my iPhones, Remove key): `AdminApnsForm`, `src/lib/apns-settings.ts`,
   `actions/admin.ts`
+  AI apps (off by default; on/off behind Confirm it's you, the connector address to paste into
+  Claude, how many connections exist; off ends them all): `AdminMcpConnectorsForm`,
+  `updateMcpConnectorsAction` in `actions/admin-ops.ts`, `ops.mcpConnectors` in `src/lib/ops-settings.ts`
 - Operations (sync interval, auto-post recurring, audit retention):
   `src/components/admin/admin-ops-forms.tsx`, `src/lib/ops-settings.ts`
 - **Automatic database backups** (Operations; on by default): once a day, from the backup hour in

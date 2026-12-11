@@ -24,12 +24,13 @@ export function classifyPublicPath(pathname: string): PublicPathClass {
 }
 
 /**
- * Where a signed-out request goes. The phone app's sign-in sheet opens `/app/authorize?…` and
- * has to land back there once the person has signed in, so `/app/` paths carry `?next=` (the
- * login page and `/mfa` both pass it on). Every other path still lands on the plain login page.
+ * Where a signed-out request goes. The phone app's sign-in sheet opens `/app/authorize?…`, and
+ * an AI app such as Claude opens `/oauth/authorize?…`; both have to land back there once the
+ * person has signed in, so those paths carry `?next=` (the login page and `/mfa` both pass it
+ * on). Every other path still lands on the plain login page.
  */
 export function signInRedirectPath(pathname: string, search: string): string {
-  if (!matchesPathPrefix(pathname, "/app")) return "/login";
+  if (!matchesPathPrefix(pathname, "/app") && !matchesPathPrefix(pathname, "/oauth")) return "/login";
   return `/login?next=${encodeURIComponent(pathname + search)}`;
 }
 
@@ -187,7 +188,11 @@ export const config = {
   // no redirects followed, to let the phone app use this domain's passkeys (`apple-app-site.ts`).
   // `plaid/oauth` is where a bank's own sign-in sends someone back to the phone app; iOS opens
   // the app instead, and the page shows only if it did not, so it must load signed out.
+  // `api/oauth/token` and `.well-known/oauth-authorization-server` are called by an AI app's
+  // servers (Claude), which have no session; a one-time code with its PKCE verifier, or a
+  // refresh token, is the credential (`src/lib/mcp/oauth.ts`). `/oauth/authorize` itself is an
+  // ordinary signed-in page and stays behind the gate.
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|api/health|api/v1|api/plaid/webhook$|api/calendar/|manifest\\.webmanifest$|sw\\.js$|icons/|icon\\.svg$|apple-icon\\.png$|offline$|\\.well-known/apple-app-site-association$|plaid/oauth$).*)",
+    "/((?!_next/static|_next/image|favicon.ico|api/health|api/v1|api/plaid/webhook$|api/calendar/|api/oauth/token$|manifest\\.webmanifest$|sw\\.js$|icons/|icon\\.svg$|apple-icon\\.png$|offline$|\\.well-known/apple-app-site-association$|\\.well-known/oauth-authorization-server$|plaid/oauth$).*)",
   ],
 };

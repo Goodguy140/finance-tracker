@@ -130,6 +130,18 @@ describe("resolveOpsSettings", () => {
   });
 });
 
+describe("AI apps (MCP connector) switch", () => {
+  it("is off until an admin turns it on, and MCP_CONNECTORS decides outright when set", () => {
+    expect(resolveOpsSettings({}, {}).mcpConnectors).toMatchObject({ value: false, source: "default" });
+    expect(resolveOpsSettings({ mcpConnectors: "true" }, {}).mcpConnectors).toMatchObject({ value: true, source: "database" });
+    expect(resolveOpsSettings({ mcpConnectors: "true" }, { MCP_CONNECTORS: "no" }).mcpConnectors).toMatchObject({
+      value: false,
+      source: "environment",
+    });
+    expect(resolveOpsSettings({}, { MCP_CONNECTORS: "1" }).mcpConnectors).toMatchObject({ value: true, source: "environment" });
+  });
+});
+
 describe("form input parsing", () => {
   it("accepts retention inside the range only", () => {
     expect(parseAuditRetentionInput(String(AUDIT_RETENTION_MIN_DAYS))).toBe(AUDIT_RETENTION_MIN_DAYS);
