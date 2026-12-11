@@ -190,9 +190,11 @@ export const config = {
   // the app instead, and the page shows only if it did not, so it must load signed out.
   // `api/oauth/token` and `.well-known/oauth-authorization-server` are called by an AI app's
   // servers (Claude), which have no session; a one-time code with its PKCE verifier, or a
-  // refresh token, is the credential (`src/lib/mcp/oauth.ts`). `/oauth/authorize` itself is an
-  // ordinary signed-in page and stays behind the gate.
+  // refresh token, is the credential (`src/lib/mcp/oauth.ts`). `api/mcp` and its resource
+  // metadata (`.well-known/oauth-protected-resource`, bare or `/api/mcp`) likewise: Claude calls
+  // them with an `ftm_` access token, checked on every request (`src/lib/mcp/server.ts`).
+  // `/oauth/authorize` itself is an ordinary signed-in page and stays behind the gate.
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|api/health|api/v1|api/plaid/webhook$|api/calendar/|api/oauth/token$|manifest\\.webmanifest$|sw\\.js$|icons/|icon\\.svg$|apple-icon\\.png$|offline$|\\.well-known/apple-app-site-association$|\\.well-known/oauth-authorization-server$|plaid/oauth$).*)",
+    "/((?!_next/static|_next/image|favicon.ico|api/health|api/v1|api/plaid/webhook$|api/calendar/|api/oauth/token$|manifest\\.webmanifest$|sw\\.js$|icons/|icon\\.svg$|apple-icon\\.png$|offline$|\\.well-known/apple-app-site-association$|\\.well-known/oauth-authorization-server$|api/mcp$|\\.well-known/oauth-protected-resource$|\\.well-known/oauth-protected-resource/api/mcp$|plaid/oauth$).*)",
   ],
 };

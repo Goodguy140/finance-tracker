@@ -269,6 +269,18 @@ registration.
   reset, suspension, `reset-mfa.cjs`), and when the admin switch goes off. At most 10 per
   account; reconnecting Claude on the web replaces its earlier connection. Connecting and
   disconnecting are audit-logged (`mcp_connected`, `mcp_disconnected`).
+- The connector itself is `/api/mcp` (`src/lib/mcp/server.ts`), outside the session gate like
+  the token endpoint. It takes only an `ftm_` access token in the `Authorization` header: no
+  cookies, personal access tokens or phone tokens, and `/api/v1` refuses `ftm_` tokens in turn.
+  Without a valid one it answers 401 naming its resource metadata
+  (`/.well-known/oauth-protected-resource/api/mcp`, RFC 9728), and 404 while the switch is off.
+- Its 13 tools (`src/lib/mcp/read-tools.ts`) only read, and only the token owner's data: each
+  calls the loader a `/api/v1` route or website page uses, scoped to that user. They leave out
+  receipts and never return Plaid tokens or bank ids. Lists stop at 100 rows and say so.
+  Reads are not audit-logged, as the website's and the phone's are not.
+- Limited to 120 requests a minute per connection, and 60 calls a minute per tool per
+  connection. Free text (titles, payees, notes, the bank's text) is returned as data, and the
+  server's instructions tell the model not to follow it.
 
 ## De-provisioning
 

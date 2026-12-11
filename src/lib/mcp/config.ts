@@ -68,6 +68,17 @@ export function mcpResourceUrl(issuer: string = mcpIssuer()): string {
   return `${issuer}${MCP_PATH}`;
 }
 
+/**
+ * Where the resource's RFC 9728 metadata lives: the well-known prefix inserted before the
+ * resource's path, as clients look for it. `/.well-known/oauth-protected-resource` alone
+ * answers the same, for clients that try the root first.
+ */
+export const MCP_RESOURCE_METADATA_PATH = `/.well-known/oauth-protected-resource${MCP_PATH}`;
+
+export function mcpResourceMetadataUrl(issuer: string = mcpIssuer()): string {
+  return `${issuer}${MCP_RESOURCE_METADATA_PATH}`;
+}
+
 /** RFC 8414 authorization server metadata, served at `/.well-known/oauth-authorization-server`. */
 export function authorizationServerMetadata(issuer: string = mcpIssuer()) {
   return {

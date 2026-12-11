@@ -294,7 +294,14 @@ Sections are defined once in `src/lib/settings-sections.ts` (sidebar, home list,
     its own OAuth issuer: `/.well-known/oauth-authorization-server`, `POST /api/oauth/token`, apps
     identified by client ID metadata documents from an allowlisted host (`claude.ai` by default);
     `src/lib/mcp/` (`config.ts`, `client-metadata.ts`, `authorize.ts`, `oauth.ts`), `McpConnection`
-    and `McpAuthCode` tables
+    and `McpAuthCode` tables. What Claude then calls: `/api/mcp` (stateless MCP over HTTP, both
+    the 2025 and 2026-07-28 protocols, JSON answers; `src/lib/mcp/server.ts`) with resource
+    metadata at `/.well-known/oauth-protected-resource`. Read tools (`src/lib/mcp/read-tools.ts`),
+    each reusing a `/api/v1` loader: accounts, categories and tags; this month at a glance; search
+    with totals; one transaction; spending by category; budgets; upcoming bills and recurring
+    rules; net worth and an account's register; reports (overview, year end, monthly review);
+    a category's or payee's trend; insights and the score; goals and debt payoff; the bank review
+    queue (look only)
   - **Inactivity lock** (Settings → Security, per user, off by default): after 1 minute to 24 hours
     with no input in any tab, asks "Are you still here?" with a countdown and Stay signed in (15 s
     to 5 min before, or not at all), then signs the browser out and blurs the page behind an in-page

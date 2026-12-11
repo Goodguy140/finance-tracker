@@ -21,6 +21,7 @@ Project site: https://goodguy140.github.io/finance-tracker/ (source in [`site/`]
 - **Bank sync** through Plaid; synced transactions wait in a review queue and are never posted on their own; you choose which of your categories each Plaid category is suggested as
 - **Multi-user** with roles, Google or Authentik SSO, passkeys, and an admin audit log
 - **Backup and restore** of each user's data, plus an API with personal access tokens (read your data, add expenses and income) and signed webhooks
+- **Connect Claude** as a custom connector so it can answer questions about your finances (off until a server admin turns it on; see below)
 
 ## Quick start
 
@@ -72,6 +73,21 @@ Most of these can also be set under **Settings → Server admin**; a value set i
 | `DATABASE_BACKUPS`, `BACKUP_KEEP_DAYS`, `BACKUP_HOUR`, `BACKUP_DIR` | Daily database copies, on by default (also set under Admin → Operations): `false` turns them off; days of daily copies kept (default 14, plus the newest of each of the last 6 months); hour in server time (default 3); folder (default `backups` beside the database, `/data/backups` in the image). |
 | `AUDIT_LOG_RETENTION_DAYS` | How long audit rows are kept (default 365). |
 | `DATABASE_URL` | Where the SQLite database lives (default `file:/data/app.db` in the image). Migrations, the start-up schema repair and the app all use the same default. |
+
+### Connect Claude
+
+The server includes a remote MCP connector, so Claude (on the web, desktop and phone apps, and
+Claude Code) can read a person's own finances when they allow it.
+
+1. A server admin turns on **Settings → Server admin → Integrations → AI apps** (or sets
+   `MCP_CONNECTORS=true`). That card shows the connector address, `<NEXTAUTH_URL>/api/mcp`.
+2. Each person adds a custom connector in Claude (Customize → Connectors → Add custom connector)
+   with that address, then signs in and allows it on this server's Allow page. Claude Code:
+   `claude mcp add --transport http finance <NEXTAUTH_URL>/api/mcp`.
+3. Connections are listed, and can be disconnected, under **Settings → Security → Connected AI apps**.
+
+Claude's servers call from `160.79.104.0/21`. If a firewall or Cloudflare bot protection sits in
+front of the app, let that range reach `/api/mcp`, `/api/oauth/token` and `/.well-known/`.
 
 ## Development
 
