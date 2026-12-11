@@ -28,6 +28,14 @@ export const API_SCOPES = {
    * as `GET /api/v1/me`.
    */
   app: "app",
+  /**
+   * The AI connector, `/api/mcp`, for Claude Code and other clients that send a fixed header
+   * rather than signing in on the Allow page: its read tools, and with `mcpWrite` its write
+   * tools too (`mcpScopesForPersonalToken` in `src/lib/mcp/server.ts`). No `/api/v1` route
+   * takes either.
+   */
+  mcpRead: "mcp:read",
+  mcpWrite: "mcp:write",
 } as const;
 
 export type GeneratedToken = { raw: string; hash: string; prefix: string };
@@ -39,6 +47,11 @@ export function hashApiToken(raw: string): string {
 export function generateApiToken(): GeneratedToken {
   const raw = RAW_PREFIX + crypto.randomBytes(32).toString("base64url");
   return { raw, hash: hashApiToken(raw), prefix: raw.slice(0, DISPLAY_PREFIX_LEN) };
+}
+
+/** A personal access token by its shape (`ft_`), not a phone's (`ftd_`) or Claude's (`ftm_`). */
+export function isPersonalAccessToken(raw: string): boolean {
+  return raw.startsWith(RAW_PREFIX);
 }
 
 export function parseBearerToken(authorizationHeader: string | null | undefined): string | null {
@@ -88,6 +101,25 @@ export async function authenticateApiToken(
     return { status: "ok", user: device.user, token: { kind: "device", id: device.device.id } };
   }
 
+  const found = await authenticatePersonalAccessToken(raw, client);
+  if (found.status !== "ok") return found;
+  const { record } = found;
+  if (!tokenHasScope(record.scopes, requiredScope)) return { status: "forbidden" };
+
+  stampPersonalAccessTokenUse(record.id, client);
+  return { status: "ok", user: record.user, token: { kind: "token", id: record.id } };
+}
+
+export type PersonalAccessTokenRecord = { id: string; name: string; tokenPrefix: string; scopes: string; expiresAt: Date | null; user: User };
+
+/**
+ * A live personal access token and its owner, whatever its scopes: the caller checks those.
+ * Revoked, expired and suspended-owner tokens are all simply unknown.
+ */
+export async function authenticatePersonalAccessToken(
+  raw: string,
+  client: PrismaClient = prisma,
+): Promise<{ status: "ok"; record: PersonalAccessTokenRecord } | { status: "unauthorized" }> {
   const record = await client.personalAccessToken.findUnique({
     where: { tokenHash: hashApiToken(raw) },
     include: { user: true },
@@ -99,12 +131,12 @@ export async function authenticateApiToken(
   // De-provisioning has to reach machine access too, or a suspended user's integrations keep
   // reading their data. Bumping `tokenVersion` only revokes browser sessions, not bearer tokens.
   if (record.user.disabledAt) return { status: "unauthorized" };
-  if (!tokenHasScope(record.scopes, requiredScope)) return { status: "forbidden" };
+  return { status: "ok", record };
+}
 
-  // Best-effort usage stamp; must never block or fail the request.
+/** Best-effort usage stamp; must never block or fail the request. */
+export function stampPersonalAccessTokenUse(id: string, client: PrismaClient = prisma): void {
   void client.personalAccessToken
-    .update({ where: { id: record.id }, data: { lastUsedAt: new Date() } })
+    .update({ where: { id }, data: { lastUsedAt: new Date() } })
     .catch(() => {});
-
-  return { status: "ok", user: record.user, token: { kind: "token", id: record.id } };
 }

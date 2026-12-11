@@ -28,6 +28,8 @@ const SCOPE_CHOICES = [
   { scope: "transactions:read", label: "Read transactions", endpoint: "GET /api/v1/transactions" },
   { scope: "transactions:write", label: "Add expenses and income", endpoint: "POST /api/v1/transactions" },
   { scope: "accounts:read", label: "Read accounts and categories", endpoint: "GET /api/v1/accounts, /categories" },
+  { scope: "mcp:read", label: "Let Claude Code read your finances (AI connector)", endpoint: "/api/mcp" },
+  { scope: "mcp:write", label: "Let Claude Code read and make changes, one at a time (AI connector)", endpoint: "/api/mcp" },
 ] as const;
 
 function fmtDate(iso: string): string {
@@ -58,6 +60,28 @@ function CopyButton({ value }: { value: string }) {
     >
       {copied ? "Copied" : "Copy"}
     </button>
+  );
+}
+
+/** How to add a token given the AI connector to Claude Code, with the token already in it. */
+function ClaudeCodeCommand({ url, token, enabled }: { url: string; token: string; enabled: boolean }) {
+  const command = `claude mcp add --transport http finance ${url} --header "Authorization: Bearer ${token}"`;
+  return (
+    <div className="space-y-2">
+      <p className="text-sm text-emerald-100">To use it in Claude Code, run:</p>
+      <div className="flex flex-wrap items-center gap-2">
+        <code className="min-w-0 flex-1 break-all rounded-lg border border-emerald-500/30 bg-slate-950/70 px-3 py-2 font-mono text-xs text-emerald-100">
+          {command}
+        </code>
+        <CopyButton value={command} />
+      </div>
+      {enabled ? null : (
+        <p className="text-sm text-amber-200">
+          AI apps are turned off on this server, so the token won’t work until a server admin turns them on under Server
+          admin → Integrations.
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -107,6 +131,7 @@ export function ApiTokensPanel({ tokens, mfa }: { tokens: ApiTokenRow[]; mfa: Ap
             </code>
             <CopyButton value={state.token} />
           </div>
+          {state.mcp ? <ClaudeCodeCommand url={state.mcp.url} token={state.token} enabled={state.mcp.enabled} /> : null}
         </div>
       ) : null}
 
