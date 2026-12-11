@@ -127,11 +127,13 @@ describe("/api/mcp", () => {
     const list = await (await rpc(token, "tools/list")).json();
     const tools = list.result.tools as { name: string; annotations: { readOnlyHint?: boolean } }[];
     const writers = tools.filter((tool) => tool.annotations.readOnlyHint !== true).map((tool) => tool.name);
-    expect(tools).toHaveLength(33);
+    expect(tools).toHaveLength(40);
     expect(writers.sort()).toEqual(
       [
         "add_account",
         "add_category",
+        "add_goal",
+        "add_plan",
         "add_recurring_rule",
         "add_rule",
         "add_transaction",
@@ -139,12 +141,16 @@ describe("/api/mcp", () => {
         "contribute_to_goal",
         "decide_bank_row",
         "dismiss_insight",
+        "mark_owed_paid",
         "post_or_skip_bill",
         "record_account_balance",
+        "record_plan",
         "remove_added_entry",
         "set_budget",
         "update_account",
         "update_category",
+        "update_goal",
+        "update_plan",
         "update_recurring_rule",
         "update_rule",
         "update_transaction",
@@ -315,6 +321,53 @@ describe("/api/mcp", () => {
     expect((await callTool(stranger.token, "remove_added_entry", { undoId: removed.undoId })).isError).toBe(true);
     const back = JSON.parse((await callTool(token, "remove_added_entry", { undoId: removed.undoId })).text);
     expect(back.transaction).toMatchObject({ id: added.id, title: "Lunch twice", needsReview: true });
+  });
+
+  it("plans a one-off, changes only what it is told, and records it for Needs review when it happened", async () => {
+    const { token, user, transaction } = await personWithConnection("Tim Hortons", "finance:read finance:write");
+    const chequing = await db.account.create({ data: { userId: user.id, name: "Chequing", type: "CHEQUING" } });
+    const added = await callTool(token, "add_plan", {
+      type: "expense",
+      name: "Car repair",
+      amountCents: 80000,
+      date: "2027-03-15",
+      accountId: chequing.id,
+      categoryId: transaction.categoryId,
+      note: "brakes",
+    });
+    const { planId } = JSON.parse(added.text);
+    await callTool(token, "update_plan", { planId, amountCents: 95000 });
+    expect(await db.plannedTransaction.findUniqueOrThrow({ where: { id: planId } })).toMatchObject({ name: "Car repair", amountCents: 95000, note: "brakes", accountId: chequing.id });
+    const listed = JSON.parse((await callTool(token, "get_upcoming_bills", {})).text).plans;
+    expect(listed).toMatchObject([{ id: planId, name: "Car repair", amountCents: 95000, date: "2027-03-15", pastDue: false }]);
+
+    const recorded = JSON.parse((await callTool(token, "record_plan", { planId, date: "2026-12-09" })).text);
+    expect(await db.transaction.findUniqueOrThrow({ where: { id: recorded.transactionId } })).toMatchObject({ amountCents: 95000, title: "Car repair", needsReview: true });
+    expect((await callTool(token, "record_plan", { planId })).text).toBe("This plan has already happened.");
+    expect((await callTool(token, "update_plan", { planId, amountCents: 1 })).isError).toBe(true);
+  });
+
+  it("adds and changes savings goals, takes money back out, and marks what is owed paid back", async () => {
+    const { token, transaction } = await personWithConnection("Dinner", "finance:read finance:write");
+    const { goalId } = JSON.parse((await callTool(token, "add_goal", { name: "Trip", targetCents: 300000, targetDate: "2027-06-01", savedCents: 50000 })).text);
+    await callTool(token, "update_goal", { goalId, targetCents: 350000 });
+    await callTool(token, "contribute_to_goal", { goalId, amountCents: -10000 });
+    expect(await db.savingsGoal.findUniqueOrThrow({ where: { id: goalId } })).toMatchObject({
+      name: "Trip",
+      targetCents: 350000,
+      targetDate: new Date(Date.UTC(2027, 5, 1)),
+      savedCents: 40000,
+    });
+
+    await callTool(token, "update_transaction", { transactionId: transaction.id, owedShares: [{ name: "Sam", amountCents: 200 }] });
+    const owed = JSON.parse((await callTool(token, "get_owed_to_you", {})).text);
+    expect(owed).toMatchObject({ outstandingCents: 200, items: [{ name: "Sam", amountCents: 200, transactionId: transaction.id, paidAt: null }] });
+    await callTool(token, "mark_owed_paid", { shareId: owed.items[0].id, paid: true });
+    expect(JSON.parse((await callTool(token, "get_owed_to_you", {})).text)).toMatchObject({ outstandingCents: 0, items: [{ name: "Sam" }] });
+
+    const stranger = await personWithConnection("Stranger", "finance:read finance:write");
+    expect((await callTool(stranger.token, "mark_owed_paid", { shareId: owed.items[0].id, paid: false })).isError).toBe(true);
+    expect((await callTool(stranger.token, "update_goal", { goalId, name: "Mine" })).isError).toBe(true);
   });
 
   it("adds a recurring bill, then changes only what it is told and can pause and resume it", async () => {

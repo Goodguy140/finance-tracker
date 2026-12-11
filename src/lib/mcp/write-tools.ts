@@ -5,9 +5,10 @@ import { createAccountFromApi, patchAccountFromApi } from "@/lib/api-v1/account-
 import { parseBalanceBody, recordManualBalance } from "@/lib/api-v1/balances";
 import { patchBudgetFromApi } from "@/lib/api-v1/budget-edits";
 import { createCategoryFromApi, patchCategoryFromApi } from "@/lib/api-v1/category-edits";
-import { contributeFromApi } from "@/lib/api-v1/goals";
+import { contributeFromApi, createGoalFromApi, updateGoalFromApi } from "@/lib/api-v1/goals";
 import { parseDismissBody } from "@/lib/api-v1/insights";
 import { parseCloseBody } from "@/lib/api-v1/month-review";
+import { createPlanFromApi, updatePlanFromApi } from "@/lib/api-v1/planned";
 import { loadAppRecurring } from "@/lib/api-v1/recurring";
 import { createRuleFromApi, ruleRefusal, RULE_CADENCES, storedRuleBody, updateRuleFromApi } from "@/lib/api-v1/recurring-rules";
 import { parseDecisionBody } from "@/lib/api-v1/review-queue";
@@ -36,6 +37,8 @@ import { skipRecurringOccurrence } from "@/lib/recurring-skip";
 import { closeMonth, reopenMonth, reviewMonth } from "@/lib/reports/month-review-data";
 import { MAX_CANCEL_URL_LENGTH } from "@/lib/subscription-cancel";
 import { OWED_SHARE_NAME_MAX } from "@/lib/owed-shares";
+import { setOwedSharePaid } from "@/lib/owed-to-you";
+import { PlanError, recordPlannedTransaction } from "@/lib/planned-transactions-record";
 import { TRANSACTION_NOTE_MAX, TRANSACTION_TITLE_MAX } from "@/lib/text-limits";
 import { emitTransactionsCreated } from "@/lib/webhooks";
 
@@ -379,17 +382,174 @@ export const WRITE_TOOLS: McpToolDefinition[] = [
   defineTool({
     name: "contribute_to_goal",
     title: "Add to a savings goal",
-    description: "Records money put toward one savings goal that tracks amounts by hand (not one that follows an account's balance).",
+    description:
+      "Records money put toward one savings goal that tracks amounts by hand (not one that follows an account's balance), or taken back out of it with a negative amount.",
     writes: true,
     input: z.object({
       goalId: id,
-      amountCents: z.number().int().min(1).max(MAX_AMOUNT_CENTS).describe("Integer cents put toward the goal."),
+      amountCents: z
+        .number()
+        .int()
+        .refine((n) => n !== 0 && Math.abs(n) <= MAX_AMOUNT_CENTS, "amountCents is out of range")
+        .describe("Integer cents put toward the goal; negative takes money back out."),
     }),
     run: async (user, { goalId, amountCents }, caller) => {
       const result = await contributeFromApi(prisma, user.id, goalId, { amountCents });
       if (!result.ok) return refuse(result.error);
       await audit(caller, "contribute_to_goal", { type: "savings_goal", id: goalId }, { amountCents });
       return ok({ ok: true });
+    },
+  }),
+
+  defineTool({
+    name: "add_goal",
+    title: "Add a savings goal",
+    description:
+      "Adds a savings goal, as Settings → Savings goals does: a name, a target in integer cents, optionally a date to reach it by, and either an account whose balance it follows (`accountId`, one that holds money) or an amount saved so far that is then tracked by hand (`savedCents`). See get_goals_and_debts first so you do not add one that is already there.",
+    writes: true,
+    input: z.object({
+      name: z.string().trim().min(1).max(80),
+      targetCents: z.number().int().min(1).max(MAX_AMOUNT_CENTS),
+      targetDate: realDate("targetDate").optional().describe("YYYY-MM-DD to reach it by."),
+      accountId: id.optional().describe("Follow this account's balance instead of tracking by hand."),
+      savedCents: z.number().int().min(0).max(MAX_AMOUNT_CENTS).optional().describe("Hand-tracked only: saved so far."),
+    }),
+    run: async (user, args, caller) => {
+      const result = await createGoalFromApi(prisma, user.id, defined(args));
+      if (!result.ok) return refuse(result.error);
+      await audit(caller, "add_goal", { type: "savings_goal", id: result.id }, {});
+      return ok({ goalId: result.id });
+    },
+  }),
+
+  defineTool({
+    name: "update_goal",
+    title: "Change a savings goal",
+    description:
+      "Changes one savings goal from get_goals_and_debts: its name, target, date (null for none), the account it follows (null to track it by hand from then on) or a hand-tracked goal's saved amount. Give only what changes. To add to or take from what is saved, use contribute_to_goal.",
+    writes: true,
+    replaces: true,
+    input: z.object({
+      goalId: id,
+      name: z.string().trim().min(1).max(80).optional(),
+      targetCents: z.number().int().min(1).max(MAX_AMOUNT_CENTS).optional(),
+      targetDate: realDate("targetDate").nullable().optional(),
+      accountId: id.nullable().optional(),
+      savedCents: z.number().int().min(0).max(MAX_AMOUNT_CENTS).optional().describe("Hand-tracked only: the amount saved, replacing what is recorded."),
+    }),
+    run: async (user, { goalId, ...fields }, caller) => {
+      const changes = defined(fields);
+      if (Object.keys(changes).length === 0) return refuse("Name at least one thing to change.");
+      const stored = await prisma.savingsGoal.findFirst({ where: { id: goalId, userId: user.id } });
+      if (!stored) return refuse("No savings goal with that id.");
+      const result = await updateGoalFromApi(prisma, user.id, goalId, {
+        name: stored.name,
+        targetCents: stored.targetCents,
+        targetDate: stored.targetDate ? ymdFromDateUtc(stored.targetDate) : null,
+        accountId: stored.accountId,
+        ...changes,
+      });
+      if (!result.ok) return refuse(result.error);
+      await audit(caller, "update_goal", { type: "savings_goal", id: goalId }, { fields: Object.keys(changes) });
+      return ok({ goalId });
+    },
+  }),
+
+  defineTool({
+    name: "mark_owed_paid",
+    title: "Mark money owed as paid back",
+    description:
+      "Records that someone paid back what they owed on an expense (`paid: true`), or that they have not after all (`paid: false`), as Owed to you's Mark paid and Undo do. `shareId` is an item's `id` from get_owed_to_you. No total changes: their share already came out of the expense.",
+    writes: true,
+    replaces: true,
+    input: z.object({ shareId: id, paid: z.boolean() }),
+    run: async (user, { shareId, paid }, caller) => {
+      if (!(await setOwedSharePaid(prisma, user.id, shareId, paid))) return refuse("No amount owed with that id.");
+      await audit(caller, "mark_owed_paid", { type: "owed_share", id: shareId }, { paid });
+      return ok({ shareId, paid });
+    },
+  }),
+
+  defineTool({
+    name: "add_plan",
+    title: "Plan a one-off",
+    description:
+      "Adds a one-off plan, as the Add card's Plan tab does: an expense or income expected once on a date (a car repair in March, a tax refund in April). It shows in get_upcoming_bills and every forecast, and is settled by itself when a matching entry reaches the log. Take ids from list_accounts_and_categories; the category is of the plan's kind.",
+    writes: true,
+    input: z.object({
+      type: z.enum(["expense", "income"]),
+      name: z.string().trim().min(1).max(120),
+      amountCents: z.number().int().min(1).max(MAX_AMOUNT_CENTS).describe("Integer cents, positive."),
+      date: realDate("date").describe("YYYY-MM-DD it is expected."),
+      accountId: id,
+      categoryId: id,
+      note: z.string().trim().max(250).optional(),
+    }),
+    run: async (user, args, caller) => {
+      const result = await createPlanFromApi(prisma, user.id, defined(args));
+      if (!result.ok) return refuse(result.error);
+      await audit(caller, "add_plan", { type: "planned_transaction", id: result.id }, { type: args.type });
+      return ok({ planId: result.id });
+    },
+  }),
+
+  defineTool({
+    name: "update_plan",
+    title: "Change a one-off plan",
+    description:
+      "Changes one open plan from get_upcoming_bills (`plans`): give only what changes. Moving a plan whose date has passed to a later date is how to say it has not happened yet. A plan that already happened cannot change.",
+    writes: true,
+    replaces: true,
+    input: z.object({
+      planId: id,
+      type: z.enum(["expense", "income"]).optional().describe("Changing it needs a categoryId of the new kind."),
+      name: z.string().trim().min(1).max(120).optional(),
+      amountCents: z.number().int().min(1).max(MAX_AMOUNT_CENTS).optional(),
+      date: realDate("date").optional(),
+      accountId: id.optional(),
+      categoryId: id.optional(),
+      note: z.string().trim().max(250).nullable().optional().describe("null or an empty string clears it."),
+    }),
+    run: async (user, { planId, ...fields }, caller) => {
+      const changes = defined(fields);
+      if (Object.keys(changes).length === 0) return refuse("Name at least one thing to change.");
+      const stored = await prisma.plannedTransaction.findFirst({ where: { id: planId, userId: user.id } });
+      if (!stored) return refuse("No plan with that id.");
+      const result = await updatePlanFromApi(prisma, user.id, planId, {
+        type: stored.type === "INCOME" ? "income" : "expense",
+        name: stored.name,
+        amountCents: stored.amountCents,
+        date: ymdFromDateUtc(stored.date),
+        accountId: stored.accountId,
+        categoryId: stored.categoryId,
+        note: stored.note,
+        ...changes,
+      });
+      if (!result.ok) return refuse(result.error);
+      await audit(caller, "update_plan", { type: "planned_transaction", id: planId }, { fields: Object.keys(changes) });
+      return ok({ planId });
+    },
+  }),
+
+  defineTool({
+    name: "record_plan",
+    title: "Record a plan that happened",
+    description:
+      "Says yes to \"Did this happen?\" for one open plan: it becomes an entry in the log on the plan's date (or `date`), waiting in Needs review, and the plan is done. Only when the person says it happened; if the entry is already in the log, the plan settles by itself.",
+    writes: true,
+    input: z.object({ planId: id, date: realDate("date").optional().describe("YYYY-MM-DD it happened, if not the plan's date.") }),
+    run: async (user, { planId, date }, caller) => {
+      let recorded: Awaited<ReturnType<typeof recordPlannedTransaction>>;
+      try {
+        recorded = await recordPlannedTransaction(prisma, user.id, planId, date ?? null, { needsReview: true });
+      } catch (err) {
+        if (err instanceof PlanError) return refuse(err.message);
+        throw err;
+      }
+      emitTransactionsCreated(user.id, [recorded.transactionId], "manual");
+      if (recorded.type === "EXPENSE") scheduleBudgetAlertEmails(user.id);
+      await audit(caller, "record_plan", { type: "transaction", id: recorded.transactionId }, { planId });
+      return ok({ transactionId: recorded.transactionId });
     },
   }),
 
