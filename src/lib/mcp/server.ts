@@ -49,7 +49,7 @@ function howToAllowChanges(kind: McpCallerKind): string {
 export function mcpServerInstructions(canWrite: boolean, kind: McpCallerKind = "connection"): string {
   return [
     canWrite
-      ? "Access to one person's own finances in their Finance Tracker: read everything, and make small changes with the write tools, one thing at a time. Entries you add wait in their Needs review list. Nothing can be deleted."
+      ? "Access to one person's own finances in their Finance Tracker: read everything, and make small changes with the write tools, one thing at a time. Entries you add wait in their Needs review list. Nothing can be deleted, except that remove_added_entry takes back an entry you added that they have not reviewed yet."
       : `Read-only access to one person's own finances in their Finance Tracker. For the write tools, the person needs to ${howToAllowChanges(kind)}.`,
     "Amounts are integer cents (1234 = 12.34) in the currency each answer names; dates are YYYY-MM-DD in the person's time zone.",
     "An expense's positive amount is money out and a negative one a refund; a transfer moves money between two of their accounts and is neither spending nor income.",
