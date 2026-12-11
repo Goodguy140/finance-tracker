@@ -127,7 +127,7 @@ describe("/api/mcp", () => {
     const list = await (await rpc(token, "tools/list")).json();
     const tools = list.result.tools as { name: string; annotations: { readOnlyHint?: boolean } }[];
     const writers = tools.filter((tool) => tool.annotations.readOnlyHint !== true).map((tool) => tool.name);
-    expect(tools).toHaveLength(31);
+    expect(tools).toHaveLength(32);
     expect(writers.sort()).toEqual(
       [
         "add_account",
@@ -388,6 +388,43 @@ describe("/api/mcp", () => {
     expect(text).toContain('get_reports with report "month" and month 2026-11');
     const bad = await (await rpc(token, "prompts/get", { name: "monthly_check_in", arguments: { month: "November" } })).json();
     expect(bad.error).toBeDefined();
+  });
+
+  it("draws a chart in the chat from the same numbers as text, with a view that loads nothing from outside", async () => {
+    const { token } = await personWithConnection("Tim Hortons");
+    const theirs = await personWithConnection("Their secret purchase");
+    const list = await (await rpc(token, "tools/list")).json();
+    const tool = list.result.tools.find((t: { name: string }) => t.name === "show_chart");
+    expect(tool._meta).toEqual({ ui: { resourceUri: "ui://finance-tracker/chart.html" }, "ui/resourceUri": "ui://finance-tracker/chart.html" });
+    expect(tool.annotations.readOnlyHint).toBe(true);
+
+    const read = await (await rpc(token, "resources/read", { uri: tool._meta.ui.resourceUri })).json();
+    const [view] = read.result.contents;
+    expect(view.mimeType).toBe("text/html;profile=mcp-app");
+    expect(view.text).toContain('request("ui/initialize"');
+    // Self-contained: no script, style or font from anywhere, and the SVG namespace is the only URL.
+    expect(view.text.match(/https?:\/\/[^"'\s)]+/g)).toEqual(["http://www.w3.org/2000/svg"]);
+    expect(view.text).not.toMatch(/<(script|link|img)[^>]+(src|href)=/);
+    expect(view._meta.ui.csp).toEqual({ connectDomains: [], resourceDomains: [] });
+
+    const res = await rpc(token, "tools/call", { name: "show_chart", arguments: { chart: "spending_by_category", month: "2026-12" } });
+    const result = (await res.json()).result;
+    expect(result.structuredContent).toMatchObject({
+      chart: "spending_by_category",
+      currency: "CAD",
+      headline: { label: "Spent", cents: 525 },
+      plot: { form: "bars", rows: [{ label: "Coffee", cents: 525 }] },
+    });
+    expect(JSON.parse(result.content[0].text)).toEqual(result.structuredContent);
+
+    const none = await callTool(token, "show_chart", { chart: "budgets", month: "2026-12" });
+    expect(none).toEqual({ isError: true, text: "Nothing to chart: no budgets are set for that period." });
+    const category = await db.category.findFirstOrThrow({ where: { userId: theirs.user.id } });
+    const stranger = await callTool(token, "show_chart", { chart: "trend", categoryId: category.id });
+    expect(stranger).toEqual({ isError: true, text: "No category with that id." });
+    // Read tools still answer as text alone.
+    const plain = (await (await rpc(token, "tools/call", { name: "get_month_summary", arguments: {} })).json()).result;
+    expect(plain.structuredContent).toBeUndefined();
   });
 
   it("hands a bad argument back to the model as a tool error", async () => {

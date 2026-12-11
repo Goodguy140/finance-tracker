@@ -51,18 +51,23 @@ export type McpToolDefinition<Shape extends z.ZodRawShape = z.ZodRawShape> = {
   writes?: true;
   /** For a write tool, whether it replaces something the person had (MCP `destructiveHint`). */
   replaces?: boolean;
+  /**
+   * The `ui://` view an MCP Apps host draws the answer in (`src/lib/mcp/chart-view.ts`). The answer
+   * then goes out as `structuredContent` too, which the view reads; hosts without views get the text.
+   */
+  view?: string;
   run: (user: User, args: z.infer<z.ZodObject<Shape>>, caller: ToolCaller) => Promise<ToolOutcome>;
 };
 
-const ok = (data: unknown): ToolOutcome => ({ ok: true, data });
-const refuse = (error: string): ToolOutcome => ({ ok: false, error });
+export const ok = (data: unknown): ToolOutcome => ({ ok: true, data });
+export const refuse = (error: string): ToolOutcome => ({ ok: false, error });
 
-const YM = /^\d{4}-\d{2}$/;
-const YMD = /^\d{4}-\d{2}-\d{2}$/;
-const id = z.string().min(1).max(100);
+export const YM = /^\d{4}-\d{2}$/;
+export const YMD = /^\d{4}-\d{2}-\d{2}$/;
+export const id = z.string().min(1).max(100);
 
 /** The dashboard's period filter, as the phone's screens take it. */
-const periodShape = {
+export const periodShape = {
   month: z.string().regex(YM, "month must be YYYY-MM").optional().describe("A month as YYYY-MM. This month when left out."),
   range: z
     .enum(["month", "ytd", "custom"])
@@ -72,13 +77,13 @@ const periodShape = {
   to: z.string().regex(YMD, "to must be YYYY-MM-DD").optional().describe("Last day of a custom range, YYYY-MM-DD, included."),
 };
 
-function queryOf(values: Record<string, string | number | boolean | undefined>): URLSearchParams {
+export function queryOf(values: Record<string, string | number | boolean | undefined>): URLSearchParams {
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(values)) if (value !== undefined) params.set(key, String(value));
   return params;
 }
 
-function periodOf(user: User, args: { month?: string; range?: string; from?: string; to?: string }) {
+export function periodOf(user: User, args: { month?: string; range?: string; from?: string; to?: string }) {
   return parseAppPeriod(queryOf(args), user.timezone);
 }
 
