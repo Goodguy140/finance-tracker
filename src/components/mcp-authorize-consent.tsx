@@ -1,0 +1,115 @@
+"use client";
+
+import { useState, useSyncExternalStore } from "react";
+import { approveMcpConnectionAction } from "@/app/actions/mcp-connections";
+import { primaryBtnClass, secondaryBtnClass } from "@/components/forms/shared";
+import { useConfirmIdentity } from "@/components/mfa/confirm-identity";
+import { isActionFailure } from "@/lib/action-result";
+
+const noopSubscribe = () => () => {};
+
+export type McpConsentProps = {
+  /** The host that names the app (`claude.ai`), and the name its document gives (`Claude`). */
+  appHost: string;
+  appName: string | null;
+  /** The host the sign-in returns to; "this computer" for a loopback address. */
+  returnHost: string;
+  loopback: boolean;
+  email: string;
+  /** The query this page was opened with, posted back so the action checks it all again. */
+  query: Record<string, string>;
+  cancelUrl: string;
+};
+
+/** The question on `/oauth/authorize`: let this AI app read your finances, or not. */
+export function McpAuthorizeConsent({ appHost, appName, returnHost, loopback, email, query, cancelUrl }: McpConsentProps) {
+  const confirmIdentity = useConfirmIdentity();
+  const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+  const [returnUrl, setReturnUrl] = useState<string | null>(null);
+  // Allow does nothing until the page is interactive; disabled until then, not a dead button.
+  const hydrated = useSyncExternalStore(noopSubscribe, () => true, () => false);
+  const label = appName ? `${appName} (${appHost})` : appHost;
+
+  async function allow() {
+    setError(null);
+    setPending(true);
+    try {
+      if (!(await confirmIdentity())) return;
+      const formData = new FormData();
+      for (const [key, value] of Object.entries(query)) formData.set(key, value);
+      const result = await approveMcpConnectionAction(formData);
+      if (isActionFailure(result)) {
+        setError(result.error);
+        return;
+      }
+      setReturnUrl(result.redirectUrl);
+      window.location.assign(result.redirectUrl);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Something went wrong. Please try again.");
+    } finally {
+      setPending(false);
+    }
+  }
+
+  if (returnUrl) {
+    return (
+      <div className="space-y-3 text-sm text-slate-300">
+        <p>Done. Returning you to {appName ?? appHost}…</p>
+        <p>
+          If nothing happens,{" "}
+          <a href={returnUrl} className="font-medium text-blue-300 underline hover:text-blue-200">
+            continue
+          </a>
+          . The link works once, for the next minute.
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      <p className="text-sm text-slate-200">
+        Let <strong className="text-slate-100">{label}</strong> read the finances of{" "}
+        <strong className="text-slate-100">{email}</strong>?
+      </p>
+      <div className="space-y-2 text-sm text-slate-400">
+        <p>
+          <span className="text-slate-300">It can see:</span> your transactions, budgets, accounts and balances, bills,
+          reports, insights, goals and the bank review queue.
+        </p>
+        <p>
+          <span className="text-slate-300">It can&apos;t:</span> change or delete anything, connect banks, change how you
+          sign in, or use admin controls. Whatever it reads becomes part of your chat with it.
+        </p>
+        <p>It stays connected until you disconnect it under Settings → Security, or it goes 30 days unused.</p>
+      </div>
+      <p className="text-xs text-slate-500">
+        Returns you to <strong className="font-medium text-slate-300">{returnHost}</strong>
+      </p>
+      {loopback ? (
+        <p className="rounded-lg border border-amber-800/60 bg-amber-950/30 px-3 py-2 text-sm text-amber-100">
+          This sign-in returns to a program on this computer, such as Claude Code. Only allow it if you just started it
+          yourself.
+        </p>
+      ) : (
+        <p className="rounded-lg border border-amber-800/60 bg-amber-950/30 px-3 py-2 text-sm text-amber-100">
+          Only allow this if you just chose to connect {appName ?? appHost} yourself.
+        </p>
+      )}
+      {error ? (
+        <p role="alert" className="text-sm text-red-300">
+          {error}
+        </p>
+      ) : null}
+      <div className="flex flex-wrap gap-2">
+        <button type="button" onClick={allow} disabled={pending || !hydrated} className={primaryBtnClass}>
+          {pending ? "Connecting…" : "Allow"}
+        </button>
+        <a href={cancelUrl} className={`inline-flex items-center ${secondaryBtnClass}`}>
+          Cancel
+        </a>
+      </div>
+    </div>
+  );
+}

@@ -239,6 +239,37 @@ Home Assistant on the LAN works while other accounts cannot make the server prob
 loopback, link-local (cloud metadata) or multicast. Redirects are not followed. "Send test" is
 limited to 10 per 10 minutes. A suspended user's webhooks queue, retry and send nothing.
 
+**AI apps (MCP connector).** Claude can be connected to an account so it can read the
+person's finances (`src/lib/mcp/`). It is **off by default**: a server admin turns it on under
+**Settings → Server admin → Integrations → AI apps** (or `MCP_CONNECTORS=true`), behind
+"Confirm it's you", and turning it off ends every connection at once (`endAllMcpConnections`).
+The server is its own OAuth 2.1 authorization server; there is no shared secret and no client
+registration.
+
+- Only known clients. An app names itself by a client ID that is an `https` address of a
+  metadata document (Client ID Metadata Documents); the host must be in the allowlist,
+  `claude.ai` by default (`MCP_ALLOWED_CLIENT_HOSTS` replaces it). The document is fetched
+  (5 s, 16 KB, no redirects, cached 5 minutes), with a pinned copy of Claude's own two
+  documents as a fallback. The app may only return to an address the document lists:
+  an exact `https` match on the app's own host, or a loopback address for Claude Code, whose
+  port may differ. Anything else is refused on the page and nothing is sent back.
+- `/oauth/authorize` is an ordinary signed-in page, so every sign-in rule and the `/mfa` wall
+  apply. It names the app and where it will return, lists what the app can and can't see, and
+  **Allow** needs "Confirm it's you". PKCE (S256) is required, the code lasts one minute and
+  works once, and every redirect carries `iss`.
+- Tokens are 256 random bits stored as SHA-256 hashes in `McpConnection`: an `ftm_` access
+  token for one hour and an `ftmr_` refresh token that rotates on every use. A refresh token
+  used again more than a minute after it was replaced is treated as stolen and ends the
+  connection (`mcp_refresh_token_reused` in the audit log); within that minute it is a race and
+  only refused.
+- The only scope so far is `finance:read`. The token endpoint (`POST /api/oauth/token`) is
+  outside the session gate and limited to 30 requests a minute per address.
+- A connection ends when the person disconnects it under **Settings → Security → Connected AI
+  apps**, after 30 days unused, on anything that bumps `User.tokenVersion` (password change or
+  reset, suspension, `reset-mfa.cjs`), and when the admin switch goes off. At most 10 per
+  account; reconnecting Claude on the web replaces its earlier connection. Connecting and
+  disconnecting are audit-logged (`mcp_connected`, `mcp_disconnected`).
+
 ## De-provisioning
 
 When someone leaves, from **Settings → Server admin → Users**:
@@ -313,3 +344,5 @@ Three behaviours that surprise reviewers:
 | `AUDIT_LOG_RETENTION_DAYS` | How long audit rows are kept. Default 365. |
 | `LOGIN_MAX_PER_IP` | Per-IP login budget per 15 minutes. Default 30. |
 | `TRUSTED_PROXY_HOPS` | How many reverse proxies append to `X-Forwarded-For` in front of the app. Default 1. Decides which address per-IP limits and the audit log use. |
+| `MCP_CONNECTORS` | `true` or `false` overrides the admin switch for AI apps (off by default). |
+| `MCP_ALLOWED_CLIENT_HOSTS` | Comma-separated hosts whose apps may connect. Default `claude.ai`. |

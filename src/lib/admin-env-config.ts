@@ -42,6 +42,8 @@ const PUBLIC_VALUE_NAMES = new Set([
   "LOGIN_MAX_PER_IP",
   "TRUSTED_PROXY_HOPS",
   "APPLE_APP_ID",
+  "MCP_CONNECTORS",
+  "MCP_ALLOWED_CLIENT_HOSTS",
   "AUDIT_LOG_RETENTION_DAYS",
   "PLAID_SYNC_SCHEDULER",
   "PLAID_SYNC_INTERVAL_MINUTES",
@@ -105,6 +107,7 @@ const OVERRIDABLE_IN_UI: Record<string, string> = {
   BACKUP_HOUR: "Operations",
   PLAID_SYNC_INTERVAL_MINUTES: "Integrations",
   PLAID_SYNC_SCHEDULER: "Integrations",
+  MCP_CONNECTORS: "Integrations",
 };
 
 function entryForName(name: string, group: AdminEnvGroup): AdminEnvEntry {
@@ -146,6 +149,8 @@ const ENV_GROUPS: [AdminEnvGroup, string[]][] = [
       "LOGIN_MAX_PER_IP",
       "TRUSTED_PROXY_HOPS",
       "APPLE_APP_ID",
+      "MCP_CONNECTORS",
+      "MCP_ALLOWED_CLIENT_HOSTS",
       "AUTHENTIK_ENABLED",
       "AUTHENTIK_ISSUER",
       "AUTHENTIK_CLIENT_ID",

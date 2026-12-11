@@ -4,8 +4,8 @@ import { tryDecryptSecret } from "@/lib/security";
 
 /**
  * Operational settings an admin can change without a redeploy: who may sign up, how long
- * the audit log is kept, how often banks are swept, and whether recurring rules post on
- * their own.
+ * the audit log is kept, how often banks are swept, whether recurring rules post on their
+ * own, and whether AI apps may connect.
  *
  * Each used to be an env var only. They still are — an env var that is set always wins,
  * as it does for OAuth and Plaid credentials, so an operator who pinned a value in their
@@ -21,6 +21,7 @@ export const OPS_SETTING_KEYS = {
   backupEnabled: "ops.backupEnabled",
   backupKeepDays: "ops.backupKeepDays",
   backupHour: "ops.backupHour",
+  mcpConnectors: "ops.mcpConnectors",
 } as const;
 
 export const OPS_SETTING_ENV = {
@@ -31,6 +32,7 @@ export const OPS_SETTING_ENV = {
   backupEnabled: "DATABASE_BACKUPS",
   backupKeepDays: "BACKUP_KEEP_DAYS",
   backupHour: "BACKUP_HOUR",
+  mcpConnectors: "MCP_CONNECTORS",
 } as const;
 
 export type OpsSettingSource = "environment" | "database" | "default";
@@ -153,6 +155,22 @@ export function resolveBackupEnabled(input: { envRaw: Raw; storedRaw: Raw }): Re
   return { value: true, source: "default", envName, stored };
 }
 
+/**
+ * Whether AI apps such as Claude may connect (`/api/mcp`, `src/lib/mcp/`). Off unless an admin
+ * turns it on: the repo is public, and a server should not grow a door for AI apps without its
+ * admin choosing one. `MCP_CONNECTORS`, when set to anything, decides outright, as
+ * `ALLOW_PUBLIC_SIGNUP` does: `true`/`1` on, every other value off.
+ */
+export function resolveMcpConnectors(input: { envRaw: Raw; storedRaw: Raw }): ResolvedSetting<boolean> {
+  const envName = OPS_SETTING_ENV.mcpConnectors;
+  const stored = parseBool(input.storedRaw);
+  if (input.envRaw !== undefined && input.envRaw !== null) {
+    return { value: parseBool(input.envRaw) === true, source: "environment", envName, stored };
+  }
+  if (stored !== null) return { value: stored, source: "database", envName, stored };
+  return { value: false, source: "default", envName, stored };
+}
+
 function parseIntInRange(raw: Raw, min: number, max: number): number | null {
   const value = trimmed(raw);
   if (!/^\d+$/.test(value)) return null;
@@ -186,6 +204,7 @@ export type OpsSettingsStatus = {
   backupEnabled: ResolvedSetting<boolean>;
   backupKeepDays: ResolvedSetting<number>;
   backupHour: ResolvedSetting<number>;
+  mcpConnectors: ResolvedSetting<boolean>;
 };
 
 export function resolveOpsSettings(
@@ -216,6 +235,7 @@ export function resolveOpsSettings(
       storedRaw: stored.backupKeepDays,
     }),
     backupHour: resolveBackupHour({ envRaw: env[OPS_SETTING_ENV.backupHour], storedRaw: stored.backupHour }),
+    mcpConnectors: resolveMcpConnectors({ envRaw: env[OPS_SETTING_ENV.mcpConnectors], storedRaw: stored.mcpConnectors }),
   };
 }
 
@@ -275,6 +295,10 @@ export async function getPlaidSyncIntervalMinutes(prisma: PrismaClient = default
 
 export async function getRecurringAutoPostEnabled(prisma: PrismaClient = defaultPrisma): Promise<boolean> {
   return (await getOpsSettingsStatus(prisma)).recurringAutoPost.value;
+}
+
+export async function getMcpConnectorsEnabled(prisma: PrismaClient = defaultPrisma): Promise<boolean> {
+  return (await getOpsSettingsStatus(prisma)).mcpConnectors.value;
 }
 
 /**

@@ -47,6 +47,15 @@ describe("proxy matcher", () => {
     expect(matcher.test("/plaid")).toBe(true);
   });
 
+  it("lets an AI app reach the token endpoint and sign-in metadata, but not the consent page", () => {
+    expect(matcher.test("/api/oauth/token")).toBe(false);
+    expect(matcher.test("/.well-known/oauth-authorization-server")).toBe(false);
+    expect(matcher.test("/api/oauth/token/x")).toBe(true);
+    expect(matcher.test("/api/oauth")).toBe(true);
+    expect(matcher.test("/.well-known/oauth-authorization-server/x")).toBe(true);
+    expect(matcher.test("/oauth/authorize")).toBe(true);
+  });
+
   it("lets calendar apps fetch a calendar feed link, and nothing beside it", () => {
     expect(matcher.test("/api/calendar/cal_abc.ics")).toBe(false);
     expect(matcher.test("/api/calendar")).toBe(true);
@@ -105,9 +114,16 @@ describe("signed-out redirect", () => {
     );
   });
 
+  it("sends an AI app's sign-in page to /login and back again", () => {
+    expect(signInPath("/oauth/authorize", "?client_id=x&state=s1")).toBe(
+      `/login?next=${encodeURIComponent("/oauth/authorize?client_id=x&state=s1")}`,
+    );
+  });
+
   it("keeps every other path on the plain login page", () => {
     expect(signInPath("/", "")).toBe("/login");
     expect(signInPath("/settings", "?x=1")).toBe("/login");
     expect(signInPath("/apples", "")).toBe("/login");
+    expect(signInPath("/oauthx", "")).toBe("/login");
   });
 });

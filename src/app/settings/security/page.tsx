@@ -1,10 +1,14 @@
 import { SecurityPanel } from "@/components/security-panel";
+import { ConnectedAiApps } from "@/components/settings/connected-ai-apps";
 import { InactivityLockSettings } from "@/components/settings/inactivity-lock-settings";
 import { SignedInApps } from "@/components/settings/signed-in-apps";
 import { PasswordSection } from "@/components/settings/you-forms";
 import { SettingsCard, SettingsPage } from "@/components/settings/ui";
 import { APP_DEVICE_IDLE_DAYS, listAppDevices } from "@/lib/app-devices";
 import { MFA_STEP_UP_MAX_AGE_MS } from "@/lib/auth-constants";
+import { MCP_CONNECTION_IDLE_DAYS } from "@/lib/mcp/config";
+import { listMcpConnections } from "@/lib/mcp/oauth";
+import { getMcpConnectorsEnabled } from "@/lib/ops-settings";
 import { getAuthentikProvider, getGoogleProvider } from "@/lib/oauth-provider-config";
 import { prisma } from "@/lib/prisma";
 import { requireLoadedUser } from "@/lib/session";
@@ -13,11 +17,21 @@ export const dynamic = "force-dynamic";
 
 type SearchParams = Promise<{ linked?: string | string[] }>;
 
+/** The host a connection's sign-in returned to, or "this computer" for Claude Code's loopback address. */
+function returnsTo(redirectUri: string): string {
+  try {
+    const url = new URL(redirectUri);
+    return url.protocol === "http:" ? "a program on that computer" : url.host;
+  } catch {
+    return "unknown";
+  }
+}
+
 export default async function SecuritySettingsPage({ searchParams }: { searchParams: SearchParams }) {
   const { user, mfa, inactivityLock } = await requireLoadedUser();
   const sp = await searchParams;
   const linkedRaw = Array.isArray(sp.linked) ? sp.linked[0] : sp.linked;
-  const [passkeys, recoveryCodesRemaining, authAccounts, googleProvider, authentikProvider, totp, appDevices] = await Promise.all([
+  const [passkeys, recoveryCodesRemaining, authAccounts, googleProvider, authentikProvider, totp, appDevices, aiApps, aiEnabled] = await Promise.all([
     prisma.webAuthnCredential.findMany({
       where: { userId: user.id },
       orderBy: { createdAt: "asc" },
@@ -29,6 +43,8 @@ export default async function SecuritySettingsPage({ searchParams }: { searchPar
     getAuthentikProvider(),
     prisma.totpCredential.findUnique({ where: { userId: user.id }, select: { createdAt: true } }),
     listAppDevices(user.id),
+    listMcpConnections(user.id),
+    getMcpConnectorsEnabled(),
   ]);
   const linkedProviders = [...new Set(authAccounts.map((a) => a.provider))];
   const hasPassword = user.passwordHash != null;
@@ -80,6 +96,27 @@ export default async function SecuritySettingsPage({ searchParams }: { searchPar
           }))}
         />
       </SettingsCard>
+      {aiEnabled || aiApps.length > 0 ? (
+        <SettingsCard
+          id="connected-ai-apps"
+          title="Connected AI apps"
+          description="AI apps such as Claude that you allowed to read your finances."
+        >
+          <ConnectedAiApps
+            enabled={aiEnabled}
+            idleDays={MCP_CONNECTION_IDLE_DAYS}
+            connections={aiApps.map((c) => ({
+              id: c.id,
+              host: c.clientHost,
+              name: c.clientName,
+              access: "Read only",
+              returnsTo: returnsTo(c.redirectUri),
+              createdAt: c.createdAt.toISOString(),
+              lastUsedAt: c.lastUsedAt ? c.lastUsedAt.toISOString() : null,
+            }))}
+          />
+        </SettingsCard>
+      ) : null}
     </SettingsPage>
   );
 }
