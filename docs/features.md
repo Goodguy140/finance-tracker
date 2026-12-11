@@ -302,7 +302,11 @@ Sections are defined once in `src/lib/settings-sections.ts` (sidebar, home list,
     with totals; one transaction; spending by category; budgets; upcoming bills and recurring
     rules; net worth and an account's register; reports (overview, year end, monthly review);
     a category's or payee's trend; insights and the score; goals and debt payoff; the bank review
-    queue; the categorisation rules. Write tools, when the person ticked "Also let it make changes" on the Allow page
+    queue; the categorisation rules. Charts in the chat (`show_chart`, `src/lib/mcp/charts.ts`;
+    an MCP Apps view, `ui://finance-tracker/chart.html` in `src/lib/mcp/chart-view.ts`, drawn by
+    Claude on the web, desktop and phone; other apps get the numbers as text): spending by category,
+    spending against the expected pace, budgets, income and spending by month, net worth or one
+    account's balance, a category's or payee's trend; each with a Table view. Write tools, when the person ticked "Also let it make changes" on the Allow page
     (`finance:write`; `src/lib/mcp/write-tools.ts`): add an entry (waits in Needs review),
     change an entry's category, tags, note, title or date, add, link or ignore one bank row
     (flagged Needs review), post or skip a bill, add or change a

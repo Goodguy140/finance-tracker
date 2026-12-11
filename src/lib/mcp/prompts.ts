@@ -35,6 +35,7 @@ export const PROMPTS: readonly McpPromptDefinition[] = [
         `Do my monthly check-in for ${ym ? `the month ${ym}` : "this month"} in my Finance Tracker.`,
         `Use get_reports with report "month"${ym ? ` and month ${ym}` : ""}, get_month_summary, get_budgets and get_upcoming_bills.`,
         "Tell me, briefly: what came in and went out compared with last month, which budgets are over or on pace to go over, any charges that look unusual, the bills and pay due in the next two weeks, and how many entries and bank rows wait for review.",
+        "Where a picture says it faster, draw one chart with show_chart, such as spending against the expected pace or the budgets.",
         "Finish with at most three things worth doing, most useful first.",
         ASK_FIRST,
       ].join(" "),

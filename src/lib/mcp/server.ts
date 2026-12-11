@@ -9,6 +9,8 @@ import {
   type McpServerFactory,
 } from "@modelcontextprotocol/server";
 import type { User } from "@prisma/client";
+import { CHART_VIEW_HTML, CHART_VIEW_MIME_TYPE, CHART_VIEW_URI } from "@/lib/mcp/chart-view";
+import { SHOW_CHART_TOOL } from "@/lib/mcp/charts";
 import { mcpResourceUrl, mcpResourceMetadataUrl, MCP_SCOPES } from "@/lib/mcp/config";
 import { authenticateMcpAccessToken } from "@/lib/mcp/oauth";
 import { PROMPTS, promptResult } from "@/lib/mcp/prompts";
@@ -39,7 +41,7 @@ export function mcpServerInstructions(canWrite: boolean): string {
   ].join(" ");
 }
 
-export const ALL_TOOLS: readonly McpToolDefinition[] = [...READ_TOOLS, ...WRITE_TOOLS];
+export const ALL_TOOLS: readonly McpToolDefinition[] = [...READ_TOOLS, SHOW_CHART_TOOL, ...WRITE_TOOLS];
 
 /** Rows per list in an answer. Longer lists are cut and the cut is named, so the model knows. */
 export const MCP_MAX_ROWS = 100;
@@ -75,11 +77,18 @@ export function capRows(value: unknown, max = MCP_MAX_ROWS): { value: unknown; t
   return { value: walk(value, ""), truncated };
 }
 
-export function toolResult(outcome: ToolOutcome): CallToolResult {
+/**
+ * The answer as JSON text for the model. A tool with a view also sends it as `structuredContent`,
+ * which the view draws from (a host shows the view instead of the text, not as well as it).
+ */
+export function toolResult(outcome: ToolOutcome, { structured = false } = {}): CallToolResult {
   if (!outcome.ok) return { content: [{ type: "text", text: outcome.error }], isError: true };
   const { value, truncated } = capRows(outcome.data);
   const body = truncated.length > 0 ? { result: value, truncated } : value;
-  return { content: [{ type: "text", text: JSON.stringify(body) }] };
+  const text: CallToolResult = { content: [{ type: "text", text: JSON.stringify(body) }] };
+  return structured && body && typeof body === "object" && !Array.isArray(body)
+    ? { ...text, structuredContent: body as Record<string, unknown> }
+    : text;
 }
 
 /**
@@ -101,7 +110,7 @@ export async function runTool(tool: McpToolDefinition, principal: McpPrincipal, 
     return toolResult({ ok: false, error: "Too many calls to this tool in the last minute. Wait a minute and try again." });
   }
   const { user, connectionId, app, headers } = principal;
-  return toolResult(await tool.run(user, args as never, { user, connectionId, app, headers }));
+  return toolResult(await tool.run(user, args as never, { user, connectionId, app, headers }), { structured: tool.view !== undefined });
 }
 
 function principalOf(authInfo: AuthInfo | undefined): McpPrincipal {
@@ -111,7 +120,7 @@ function principalOf(authInfo: AuthInfo | undefined): McpPrincipal {
   return principal;
 }
 
-/** One request's server: the tools, bound to the token's user, and the ready-made prompts. */
+/** One request's server: the tools, bound to the token's user, the chart view and the ready-made prompts. */
 export function buildFinanceMcpServer(principal: McpPrincipal): McpServer {
   const server = new McpServer(SERVER_INFO, { instructions: mcpServerInstructions(canWrite(principal.scopes)) });
   // Write tools are listed on a read-only connection too, so Claude can offer them; calling one
@@ -128,10 +137,28 @@ export function buildFinanceMcpServer(principal: McpPrincipal): McpServer {
           ? { title: tool.title, readOnlyHint: false, destructiveHint: tool.replaces === true, idempotentHint: false, openWorldHint: false }
           : { title: tool.title, readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         ...(tool.writes ? { scopeChallenge: writeScopes } : {}),
+        // MCP Apps: the view a host draws the answer in. The flat key is the older spelling some hosts still read.
+        ...(tool.view ? { _meta: { ui: { resourceUri: tool.view }, "ui/resourceUri": tool.view } } : {}),
       },
       (args: unknown) => runTool(tool, principal, args),
     );
   }
+  server.registerResource(
+    "Chart view",
+    CHART_VIEW_URI,
+    { title: "Chart", description: "Draws show_chart's answer in the chat.", mimeType: CHART_VIEW_MIME_TYPE },
+    () => ({
+      contents: [
+        {
+          uri: CHART_VIEW_URI,
+          mimeType: CHART_VIEW_MIME_TYPE,
+          text: CHART_VIEW_HTML,
+          // No outside origins at all (the host's default policy), and a card with a border.
+          _meta: { ui: { csp: { connectDomains: [], resourceDomains: [] }, prefersBorder: true } },
+        },
+      ],
+    }),
+  );
   for (const prompt of PROMPTS) {
     const config = { title: prompt.title, description: prompt.description };
     if (prompt.args) server.registerPrompt(prompt.name, { ...config, argsSchema: prompt.args }, (args) => promptResult(prompt, args));

@@ -280,7 +280,12 @@ registration.
 - Its 14 read tools (`src/lib/mcp/read-tools.ts`) see only the token owner's data: each calls
   the loader a `/api/v1` route or website page uses, scoped to that user. They leave out
   receipts and never return Plaid tokens or bank ids. Lists stop at 100 rows and say so.
-  Reads are not audit-logged, as the website's and the phone's are not.
+  Reads are not audit-logged, as the website's and the phone's are not. `show_chart`
+  (`src/lib/mcp/charts.ts`) reads the same way and answers with a chart's numbers, which Claude
+  draws in the `ui://finance-tracker/chart.html` view (`src/lib/mcp/chart-view.ts`): one
+  self-contained page in the host's sandbox that loads nothing from anywhere (its declared
+  content policy allows no outside origin), never calls a tool, and puts every name on the page
+  as text, never as markup.
 - Its 17 write tools (`src/lib/mcp/write-tools.ts`) need `finance:write`: add one entry (it
   waits in Needs review), change one entry's category, tags, note, title or date (an entry in
   Needs review stays there), add, link or ignore one bank row from the review queue (what it
