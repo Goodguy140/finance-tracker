@@ -29,7 +29,7 @@ const SERVER_INFO = { name: "finance-tracker", title: "Finance Tracker", version
 export function mcpServerInstructions(canWrite: boolean): string {
   return [
     canWrite
-      ? "Access to one person's own finances in their Finance Tracker: read everything, and make small changes with the write tools, one entry at a time. Entries you add wait in their Needs review list. Nothing can be deleted."
+      ? "Access to one person's own finances in their Finance Tracker: read everything, and make small changes with the write tools, one entry or recurring rule at a time. Entries you add wait in their Needs review list. Nothing can be deleted."
       : "Read-only access to one person's own finances in their Finance Tracker. The write tools need the person to reconnect and allow changes.",
     "Amounts are integer cents (1234 = 12.34) in the currency each answer names; dates are YYYY-MM-DD in the person's time zone.",
     "An expense's positive amount is money out and a negative one a refund; a transfer moves money between two of their accounts and is neither spending nor income.",

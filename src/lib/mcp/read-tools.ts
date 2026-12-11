@@ -231,7 +231,7 @@ export const READ_TOOLS: McpToolDefinition[] = [
     name: "get_upcoming_bills",
     title: "Upcoming bills and pay",
     description:
-      "Bills, pay and planned entries due in the next 30, 60 or 90 days, day by day with a running net, plus every recurring rule (amount, cadence, next date, whether it posts by itself).",
+      "Bills, pay and planned entries due in the next 30, 60 or 90 days, day by day with a running net, plus every recurring rule: `recurring.rules` (on, soonest first) and `recurring.paused` (turned off), each with its id and settings (amount, cadence, next date, account and category ids, whether it posts by itself).",
     input: z.object({
       days: z.union([z.literal(30), z.literal(60), z.literal(90)]).optional().describe("How far ahead: 30 (default), 60 or 90 days."),
       includeTransfers: z.boolean().optional().describe("Count recurring transfers between accounts (default true)."),
