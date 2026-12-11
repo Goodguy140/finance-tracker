@@ -217,11 +217,12 @@ export async function patchTagFromApi(
   userId: string,
   tagId: string,
   body: unknown,
+  options: { allowMerge?: boolean } = {},
 ): Promise<EditResult<{ id: string; mergedInto: { id: string; name: string } | null }>> {
   const parsed = tagPatchSchema.safeParse(body);
   if (!parsed.success) return invalid(parsed.error, "Send the tag's new name.");
   try {
-    const mergedInto = await renameTag(db, userId, tagId, parsed.data.name);
+    const mergedInto = await renameTag(db, userId, tagId, parsed.data.name, options);
     return { ok: true, id: mergedInto?.id ?? tagId, mergedInto };
   } catch (err) {
     return refused(err);

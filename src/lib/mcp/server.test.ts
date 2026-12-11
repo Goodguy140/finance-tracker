@@ -129,7 +129,7 @@ describe("/api/mcp", () => {
     const list = await (await rpc(token, "tools/list")).json();
     const tools = list.result.tools as { name: string; annotations: { readOnlyHint?: boolean } }[];
     const writers = tools.filter((tool) => tool.annotations.readOnlyHint !== true).map((tool) => tool.name);
-    expect(tools).toHaveLength(45);
+    expect(tools).toHaveLength(46);
     expect(writers.sort()).toEqual(
       [
         "add_account",
@@ -159,6 +159,7 @@ describe("/api/mcp", () => {
         "update_plan",
         "update_recurring_rule",
         "update_rule",
+        "update_tag",
         "update_transaction",
       ].sort(),
     );
@@ -614,6 +615,35 @@ describe("/api/mcp", () => {
       ["contribution", 60000],
       ["value", 61500],
     ]);
+  });
+
+  it("moves a rule in the order, suggests rules, renames a tag without merging, and brings back an insight", async () => {
+    const { token, user, transaction } = await personWithConnection("Tim Hortons", "finance:read finance:write");
+    const coffee = transaction.categoryId!;
+    const ids: string[] = [];
+    for (const text of ["SHELL", "ESSO", "PETRO"]) {
+      ids.push(JSON.parse((await callTool(token, "add_rule", { texts: [text], categoryId: coffee })).text).rule.id);
+    }
+    await callTool(token, "update_rule", { ruleId: ids[2], position: 1 });
+    await callTool(token, "update_rule", { ruleId: ids[0], position: 99 });
+    const order = JSON.parse((await callTool(token, "get_rules", {})).text).rules.map((rule: { id: string }) => rule.id);
+    expect(order).toEqual([ids[2], ids[1], ids[0]]);
+    // Tim Hortons is always Coffee and no rule says so: a rule worth making.
+    const suggested = JSON.parse((await callTool(token, "get_rules", { suggest: true })).text).suggestions;
+    expect(suggested.suggestions).toEqual([{ title: "Tim Hortons", categoryId: coffee, categoryName: "Coffee" }]);
+
+    await callTool(token, "update_transaction", { transactionId: transaction.id, tags: ["work", "travel"] });
+    const tags = await db.tag.findMany({ where: { userId: user.id }, orderBy: { name: "asc" } });
+    const merge = await callTool(token, "update_tag", { tagId: tags[0].id, name: "Work" });
+    expect(merge.isError).toBe(true);
+    expect(await db.tag.count({ where: { userId: user.id } })).toBe(2);
+    await callTool(token, "update_tag", { tagId: tags[0].id, name: "Trips" });
+    expect((await db.tag.findUniqueOrThrow({ where: { id: tags[0].id } })).name).toBe("Trips");
+
+    await callTool(token, "dismiss_insight", { key: "habit:coffee", mode: "forever" });
+    expect(await db.insightDismissal.count({ where: { userId: user.id } })).toBe(1);
+    await callTool(token, "dismiss_insight", { key: "habit:coffee", mode: "restore" });
+    expect(await db.insightDismissal.count({ where: { userId: user.id } })).toBe(0);
   });
 
   it("will not let a change reach another person's entry", async () => {
