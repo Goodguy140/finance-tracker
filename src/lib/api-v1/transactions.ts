@@ -450,9 +450,10 @@ export type UpdateResult =
  * An expense's split lines and who owes part of it back are sent whole (`splits`, `owedShares`
  * with `paidCents`), and checked as the website's edit dialog checks them: lines add up to the
  * amount, shares to no more than was paid, and never both on one entry.
+ * A transfer's amount can change too (positive still leaves `accountId`), unless it is paired.
  * What the phone does not edit is refused rather than half-applied, and stays on the website:
- * credits, a transfer's amount, and the accounts of a paired transfer, which each leg takes
- * from its own bank row.
+ * credits, and the amount and accounts of a paired transfer, which each leg takes from its own
+ * bank row.
  */
 export async function updateTransactionFromApi(
   db: PrismaClient,
@@ -498,10 +499,12 @@ export async function updateTransactionFromApi(
   const changesTransferAccount =
     input.transferAccountId !== undefined && input.transferAccountId !== existing.transferAccountId;
   if (!isTransfer && input.transferAccountId !== undefined) return refuse("Only a transfer has 'transferAccountId'.");
-  if (isTransfer && input.amountCents !== undefined) return refuse("A transfer's amount can't be changed.");
+  if (isTransfer && existing.transferPeerId && input.amountCents !== undefined) {
+    return refuse("Both sides of this transfer are in your log, each from its own bank; unpair it to change its amount.");
+  }
   if (isTransfer && changesCategory) return refuse("A transfer stays in the transfer category.");
   if (isTransfer && existing.transferPeerId && (changesAccount || changesTransferAccount)) {
-    return refuse("Both sides of this transfer are in your log, each from its own bank; unpair it on the website to change its accounts.");
+    return refuse("Both sides of this transfer are in your log, each from its own bank; unpair it first to change its accounts.");
   }
   if (isTransfer && (changesAccount || changesTransferAccount)) {
     const from = input.accountId !== undefined ? input.accountId : existing.accountId;

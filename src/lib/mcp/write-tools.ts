@@ -13,9 +13,11 @@ import { createRuleFromApi, ruleRefusal, RULE_CADENCES, storedRuleBody, updateRu
 import { parseDecisionBody } from "@/lib/api-v1/review-queue";
 import { createTransactionRuleFromApi, loadAppRule, patchTransactionRuleFromApi } from "@/lib/api-v1/transaction-rules";
 import { createTransactionFromApi, getTransactionForApi, updateTransactionFromApi } from "@/lib/api-v1/transactions";
+import { changeTransferFromApi } from "@/lib/api-v1/transfer-marking";
 import { AUDIT_ACTIONS, recordAuditLog } from "@/lib/audit-log";
 import { scheduleBudgetAlertEmails } from "@/lib/budget-alert-dispatch";
 import { dateFromYmd, ymdFromDateUtc } from "@/lib/date-only";
+import { changeEntryType, EntryTypeError } from "@/lib/entry-type";
 import { dismissInsight } from "@/lib/insights/dismiss";
 import { defineTool, type McpToolDefinition, type ToolCaller, type ToolOutcome } from "@/lib/mcp/read-tools";
 import { MAX_AMOUNT_CENTS } from "@/lib/money";
@@ -27,18 +29,20 @@ import { cancelSubscription, setRecurringRuleEnabled } from "@/lib/recurring-rul
 import { skipRecurringOccurrence } from "@/lib/recurring-skip";
 import { closeMonth, reopenMonth, reviewMonth } from "@/lib/reports/month-review-data";
 import { MAX_CANCEL_URL_LENGTH } from "@/lib/subscription-cancel";
+import { OWED_SHARE_NAME_MAX } from "@/lib/owed-shares";
 import { TRANSACTION_NOTE_MAX, TRANSACTION_TITLE_MAX } from "@/lib/text-limits";
 import { emitTransactionsCreated } from "@/lib/webhooks";
 
 /**
  * The connector's write tools, for a connection the person allowed to make changes
  * (`finance:write`). Each is one small change to one thing, through the same code the phone
- * app's route for it runs, and each leaves an `mcp_change` row in the audit log. None deletes,
- * merges or changes an entry's amount or account. Recurring rules, rules, categories, budgets and
- * accounts can be added and changed as on the phone (never deleted or merged, and a budget never
- * removed); security, sign-in, banks and the server's settings are out of reach. An entry Claude
- * adds, or books or links from the bank's review queue, waits in Needs review, and editing one
- * does not count as a person looking at it.
+ * app's route for it runs, and each leaves an `mcp_change` row in the audit log. None deletes or
+ * merges. An entry can be changed as the phone changes it (amount, accounts, dates, split lines,
+ * money owed back) and counted as an expense, income or transfer. Recurring rules, rules,
+ * categories, budgets and accounts can be added and changed as on the phone (never deleted or
+ * merged, and a budget never removed); security, sign-in, banks and the server's settings are out
+ * of reach. An entry Claude adds, posts, or books or links from the bank's review queue, waits in
+ * Needs review, and editing one does not count as a person looking at it.
  */
 
 const ok = (data: unknown): ToolOutcome => ({ ok: true, data });
@@ -114,6 +118,7 @@ export const WRITE_TOOLS: McpToolDefinition[] = [
         .describe("Integer cents: 1250 is 12.50."),
       title: z.string().trim().min(1).max(TRANSACTION_TITLE_MAX).describe("What it was, e.g. the payee."),
       date: realDate("date").optional().describe("YYYY-MM-DD. Today when left out."),
+      postedDate: realDate("postedDate").optional().describe("YYYY-MM-DD the bank posted it, when that is known and differs from `date`."),
       note: z.string().trim().max(TRANSACTION_NOTE_MAX).optional(),
       category: z.string().trim().min(1).max(100).optional().describe("A category name."),
       categoryId: id.optional(),
@@ -161,21 +166,99 @@ export const WRITE_TOOLS: McpToolDefinition[] = [
   defineTool({
     name: "update_transaction",
     title: "Change an entry",
-    description:
-      "Changes one entry's category, tags, note, title or date. Amounts, accounts and split lines stay as they are (change those on the website). `tags` replaces the whole list. An entry waiting in Needs review keeps waiting.",
+    description: [
+      "Changes one entry: give only what changes. An entry waiting in Needs review keeps waiting.",
+      "`amountCents` follows the entry's sign: an expense's positive amount is money out and a negative one a refund, income is positive, and a transfer's positive amount left `accountId`.",
+      "A split expense takes its new amount with its lines. `splits` sends every line (two or more split it, one books it whole in that category) adding up to the amount. `owedShares` sends everyone who owes part of an expense back (an empty list removes them), with `paidCents` for what was paid in all; keep a share's `id` to keep whether it was paid back. A split expense cannot also have amounts owed.",
+      "`type` makes it an expense, income or a transfer, on its own or with `categoryId` (of the new kind; left out, the catch-all \"Other\"), `transferAccountId` (when it becomes a transfer) or `amountCents`. Money keeps the way it moved: income becomes a refund, a refund becomes income, and an expense of money going out needs `amountCents` to become income. Making a paired transfer an expense or income counts both of its sides again.",
+      "`unpair` (on its own) separates a transfer whose two sides are both in the log; each side then forgets its other account, which can be set again. A paired transfer's amount and accounts change only once it is unpaired.",
+      "`tags` replaces the whole list.",
+    ].join(" "),
     writes: true,
     replaces: true,
     input: z.object({
       transactionId: id,
+      type: z.enum(["expense", "income", "transfer"]).optional().describe("Count it as this instead."),
+      unpair: z.literal(true).optional().describe("Separate the two sides of a paired transfer."),
+      amountCents: z
+        .number()
+        .int()
+        .refine((n) => n !== 0 && Math.abs(n) <= MAX_AMOUNT_CENTS, "amountCents is out of range")
+        .optional()
+        .describe("Integer cents, with the entry's sign: 1250 is 12.50."),
       categoryId: id.optional(),
+      accountId: id.nullable().optional().describe("The account it is booked on; for a transfer, where a positive amount left. null for none (not a transfer)."),
+      transferAccountId: id.nullable().optional().describe("A transfer's other account; null clears it."),
       title: z.string().trim().max(TRANSACTION_TITLE_MAX).optional(),
       note: z.string().trim().max(TRANSACTION_NOTE_MAX).optional().describe("An empty string clears the note."),
       date: realDate("date").optional(),
+      postedDate: realDate("postedDate").nullable().optional().describe("YYYY-MM-DD the bank posted it; null clears it."),
       tags: z.array(z.string().trim().min(1).max(50)).max(20).optional().describe("Every tag the entry should have."),
+      splits: z
+        .array(z.object({ categoryId: id, amountCents: z.number().int().refine((n) => n !== 0 && Math.abs(n) <= MAX_AMOUNT_CENTS, "amountCents is out of range") }))
+        .min(1)
+        .max(20)
+        .optional()
+        .describe("Expense only: every split line, adding up to the amount."),
+      owedShares: z
+        .array(
+          z.object({
+            id: id.optional().describe("A share already on the entry, to keep whether it was paid back."),
+            name: z.string().trim().min(1).max(OWED_SHARE_NAME_MAX).describe("Who owes it."),
+            amountCents: z.number().int().min(1).max(MAX_AMOUNT_CENTS),
+          }),
+        )
+        .max(20)
+        .optional()
+        .describe("Expense only: everyone who owes part of it back; an empty list removes them."),
+      paidCents: z
+        .number()
+        .int()
+        .refine((n) => n !== 0 && Math.abs(n) <= MAX_AMOUNT_CENTS, "paidCents is out of range")
+        .optional()
+        .describe("With owedShares: what was paid in all, their shares included. Left out, it stays."),
     }),
-    run: async (user, { transactionId, ...fields }, caller) => {
+    run: async (user, { transactionId, type, unpair, ...fields }, caller) => {
       const changes = defined(fields);
       const changed = Object.keys(changes);
+      if (unpair) {
+        if (type || changed.length > 0) return refuse("Unpair on its own; then make other changes in a second call.");
+        const result = await changeTransferFromApi(prisma, user.id, transactionId, "unpair");
+        if (!result.ok) return refuse(result.error);
+        await audit(caller, "update_transaction", { type: "transaction", id: transactionId }, { fields: ["unpair"] });
+        const { attachments: _attachments, ...rest } = result.transaction;
+        return ok({ transaction: rest });
+      }
+
+      if (type) {
+        const alongside = changed.filter((key) => !["categoryId", "transferAccountId", "amountCents"].includes(key));
+        if (alongside.length > 0) {
+          return refuse("Change the type on its own (with categoryId, transferAccountId or amountCents); then make other changes in a second call.");
+        }
+        try {
+          await prisma.$transaction((tx) =>
+            changeEntryType(tx, {
+              userId: user.id,
+              transactionId,
+              to: type.toUpperCase() as "EXPENSE" | "INCOME" | "TRANSFER",
+              categoryId: changes.categoryId,
+              transferAccountId: changes.transferAccountId,
+              amountCents: changes.amountCents,
+            }),
+          );
+        } catch (err) {
+          if (err instanceof EntryTypeError) return refuse(err.message);
+          throw err;
+        }
+        // Spending now, it may push a budget over.
+        if (type === "expense") scheduleBudgetAlertEmails(user.id);
+        await audit(caller, "update_transaction", { type: "transaction", id: transactionId }, { fields: [`type:${type}`, ...changed] });
+        const transaction = await getTransactionForApi(prisma, user.id, transactionId);
+        if (!transaction) return refuse("No entry with that id.");
+        const { attachments: _attachments, ...rest } = transaction;
+        return ok({ transaction: rest });
+      }
+
       if (changed.length === 0) return refuse("Name at least one thing to change.");
       const result = await updateTransactionFromApi(prisma, user.id, transactionId, changes, { marksReviewed: false });
       if (!result.ok) return refuse(result.error);
@@ -189,15 +272,17 @@ export const WRITE_TOOLS: McpToolDefinition[] = [
     name: "post_or_skip_bill",
     title: "Post or skip a bill",
     description:
-      "Settles the occurrence of a recurring rule that is due, as the website's Post and Skip buttons do: `post` adds the entry, `skip` passes over this one, `already_logged` marks it as entered by hand. `expectedDate` is the occurrence's date from get_upcoming_bills (the rule's `nextExpectedDate`).",
+      "Settles the occurrence of a recurring rule that is due, as the website's Post and Skip buttons do: `post` adds the entry (it waits in Needs review), `skip` passes over this one, `already_logged` marks it as entered by hand. `expectedDate` is the occurrence's date from get_upcoming_bills (the rule's `nextExpectedDate`). For a bill that varies, `amountCents` posts what it came to this time; the rule's amount stays as it is.",
     writes: true,
     input: z.object({
       ruleId: id,
       expectedDate: realDate("expectedDate"),
       action: z.enum(["post", "skip", "already_logged"]),
+      amountCents: z.number().int().min(1).max(MAX_AMOUNT_CENTS).optional().describe("post only: this time's amount in integer cents, positive."),
     }),
-    run: async (user, { ruleId, expectedDate, action }, caller) => {
+    run: async (user, { ruleId, expectedDate, action, amountCents }, caller) => {
       const params = { userId: user.id, recurringTransactionId: ruleId, expectedDate: dateFromYmd(expectedDate) };
+      if (amountCents !== undefined && action !== "post") return refuse("Only a bill being posted takes an amount.");
       if (action !== "post") {
         try {
           await prisma.$transaction((tx) => skipRecurringOccurrence(tx, { ...params, reason: action === "skip" ? "skip_once" : "already_logged" }));
@@ -216,6 +301,9 @@ export const WRITE_TOOLS: McpToolDefinition[] = [
         outcome = await prisma.$transaction((tx) =>
           postRecurringOccurrence(tx, {
             ...params,
+            amountCents,
+            // Claude posted it, not the person: it waits for them like an entry Claude adds.
+            needsReview: true,
             onPosted: (posted) => {
               transactionId = posted;
             },
@@ -229,7 +317,7 @@ export const WRITE_TOOLS: McpToolDefinition[] = [
       if (outcome !== "posted" || !transactionId) return ok({ outcome: "already_posted" });
       emitTransactionsCreated(user.id, [transactionId], "manual");
       scheduleBudgetAlertEmails(user.id);
-      await audit(caller, "post_or_skip_bill", { type: "transaction", id: transactionId }, { action, ruleId, expectedDate });
+      await audit(caller, "post_or_skip_bill", { type: "transaction", id: transactionId }, { action, ruleId, expectedDate, ...(amountCents !== undefined ? { amountCents } : {}) });
       return ok({ outcome: "posted", transactionId });
     },
   }),

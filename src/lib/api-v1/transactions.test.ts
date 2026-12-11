@@ -299,7 +299,13 @@ describe("updating, deleting and undoing from the phone", () => {
     const transfer = await db.transaction.create({
       data: { userId: user.id, categoryId: foodId, accountId: visaId, type: "TRANSFER", amountCents: 1_000, date: new Date() },
     });
-    expect(await api.updateTransactionFromApi(db, user.id, transfer.id, { amountCents: 2_000 })).toMatchObject({ ok: false, status: 400 });
+    // An unpaired transfer's amount changes; a paired one's comes from each side's bank row.
+    expect(await api.updateTransactionFromApi(db, user.id, transfer.id, { amountCents: 2_000 })).toMatchObject({ ok: true, transaction: { amountCents: 2_000 } });
+    const peer = await db.transaction.create({
+      data: { userId: user.id, categoryId: foodId, type: "TRANSFER", amountCents: -2_000, date: new Date(), transferPeerId: transfer.id },
+    });
+    await db.transaction.update({ where: { id: transfer.id }, data: { transferPeerId: peer.id } });
+    expect(await api.updateTransactionFromApi(db, user.id, transfer.id, { amountCents: 3_000 })).toMatchObject({ ok: false, status: 400 });
 
     const row = await expense();
     expect(await api.updateTransactionFromApi(db, user.id, row.id, { colour: "red" })).toMatchObject({ ok: false, error: "Unknown field 'colour'." });

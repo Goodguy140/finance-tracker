@@ -61,6 +61,8 @@ export async function postRecurringOccurrence(
     recurringTransactionId: string;
     expectedDate: Date;
     needsReview?: boolean;
+    /** What it came to this time, for a bill that varies; the rule's amount when left out. */
+    amountCents?: number;
     /** Told the new entry's id, for the caller to announce once the transaction commits. */
     onPosted?: (transactionId: string) => void;
   },
@@ -112,7 +114,7 @@ export async function postRecurringOccurrence(
       type: rule.type,
       // Transfers carry the expense sign: positive is money leaving `accountId` for this one.
       transferAccountId: rule.type === "TRANSFER" ? rule.transferAccountId : null,
-      amountCents: rule.amountCents,
+      amountCents: params.amountCents ?? rule.amountCents,
       title: rule.name,
       date: expectedDate,
       note: rule.note,
