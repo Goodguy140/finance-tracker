@@ -281,12 +281,14 @@ registration.
   the loader a `/api/v1` route or website page uses, scoped to that user. They leave out
   receipts and never return Plaid tokens or bank ids. Lists stop at 100 rows and say so.
   Reads are not audit-logged, as the website's and the phone's are not.
-- Its 6 write tools (`src/lib/mcp/write-tools.ts`) need `finance:write`: add one entry (it
+- Its 8 write tools (`src/lib/mcp/write-tools.ts`) need `finance:write`: add one entry (it
   waits in Needs review), change one entry's category, tags, note, title or date (an entry in
-  Needs review stays there), post or skip a bill, add to a savings goal, dismiss an insight,
-  close or reopen a month. Each runs the phone app's code for the same change and leaves an
-  `mcp_change` audit row naming the tool, app and connection. None deletes, changes an amount
-  or account, decides a bank row, or touches settings, rules or sign-in. They are listed to
+  Needs review stays there), post or skip a bill, add a recurring rule or change one (any of
+  its fields; pause, resume, or mark a bill cancelled with the provider), add to a savings
+  goal, dismiss an insight, close or reopen a month. Each runs the phone app's code for the
+  same change and leaves an `mcp_change` audit row naming the tool, app and connection. None
+  deletes, changes an entry's amount or account, decides a bank row, or touches settings,
+  categorisation rules or sign-in. They are listed to
   read-only connections too: calling one answers 403 `insufficient_scope` naming
   `finance:read finance:write`, which sends Claude back to the Allow page, and the tool checks
   the scope again itself.

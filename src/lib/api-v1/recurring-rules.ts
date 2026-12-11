@@ -16,7 +16,7 @@ const ymd = z
   .refine((value) => ymdFromDateUtc(dateFromYmd(value)) === value, "That date does not exist.");
 
 const TYPES = { expense: TransactionType.EXPENSE, income: TransactionType.INCOME, transfer: TransactionType.TRANSFER } as const;
-const CADENCES = ["weekly", "biweekly", "semi_monthly", "monthly", "quarterly", "yearly", "biennial"] as const;
+export const RULE_CADENCES = ["weekly", "biweekly", "semi_monthly", "monthly", "quarterly", "yearly", "biennial"] as const;
 
 const ruleSchema = z
   .object({
@@ -26,7 +26,7 @@ const ruleSchema = z
     transferAccountId: z.string().min(1).nullable().optional(),
     name: z.string().trim().min(2, "Give the rule a name of at least 2 characters.").max(80),
     amountCents: z.number().int().min(1, "The amount must be positive.").max(MAX_AMOUNT_CENTS),
-    cadence: z.enum(CADENCES),
+    cadence: z.enum(RULE_CADENCES),
     /** The next date it is expected; a twice-a-month rule starts on its first day on or after it. */
     nextExpectedDate: ymd,
     firstDay: z.number().int().min(1).max(31).nullable().optional(),
@@ -97,6 +97,45 @@ export async function updateRuleFromApi(db: PrismaClient, userId: string, ruleId
   } catch (err) {
     return ruleRefusal(err);
   }
+}
+
+export type RuleBody = Omit<z.input<typeof ruleSchema>, "cancelUrl" | "decideBy">;
+
+/**
+ * A stored rule as the body POST and PATCH take, with its cancel helper fields apart (sent only
+ * when one changes, so they are otherwise kept), so a change to some fields can keep the rest.
+ * Null when the rule is not the user's.
+ */
+export async function storedRuleBody(
+  db: PrismaClient,
+  userId: string,
+  ruleId: string,
+): Promise<{ body: RuleBody; cancel: { cancelUrl: string | null; decideBy: string | null } } | null> {
+  const rule = await db.recurringTransaction.findFirst({ where: { id: ruleId, userId } });
+  if (!rule) return null;
+  const semiMonthly = rule.cadence === "SEMI_MONTHLY";
+  const transfer = rule.type === TransactionType.TRANSFER;
+  return {
+    body: {
+      type: transfer ? "transfer" : rule.type === TransactionType.INCOME ? "income" : "expense",
+      accountId: rule.accountId,
+      // A transfer's category is the Transfers one, chosen when it saves; changing it to a
+      // bill or pay needs a category of that kind.
+      categoryId: transfer ? null : rule.categoryId,
+      transferAccountId: transfer ? rule.transferAccountId : null,
+      name: rule.name,
+      amountCents: rule.amountCents,
+      cadence: rule.cadence.toLowerCase() as (typeof RULE_CADENCES)[number],
+      nextExpectedDate: ymdFromDateUtc(rule.nextExpectedDate),
+      firstDay: semiMonthly ? rule.anchorDay : null,
+      secondDay: semiMonthly ? rule.secondAnchorDay : null,
+      beforeWeekend: semiMonthly && rule.beforeWeekend,
+      endDate: rule.endDate ? ymdFromDateUtc(rule.endDate) : null,
+      note: rule.note,
+      autoPost: rule.postMode === RecurringPostMode.AUTO,
+    },
+    cancel: { cancelUrl: rule.cancelUrl, decideBy: rule.decideBy ? ymdFromDateUtc(rule.decideBy) : null },
+  };
 }
 
 /** `{ "enabled": true | false }`: turn a rule back on, or pause it. */

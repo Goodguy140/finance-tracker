@@ -127,9 +127,18 @@ describe("/api/mcp", () => {
     const list = await (await rpc(token, "tools/list")).json();
     const tools = list.result.tools as { name: string; annotations: { readOnlyHint?: boolean } }[];
     const writers = tools.filter((tool) => tool.annotations.readOnlyHint !== true).map((tool) => tool.name);
-    expect(tools).toHaveLength(19);
+    expect(tools).toHaveLength(21);
     expect(writers.sort()).toEqual(
-      ["add_transaction", "close_month", "contribute_to_goal", "dismiss_insight", "post_or_skip_bill", "update_transaction"].sort(),
+      [
+        "add_recurring_rule",
+        "add_transaction",
+        "close_month",
+        "contribute_to_goal",
+        "dismiss_insight",
+        "post_or_skip_bill",
+        "update_recurring_rule",
+        "update_transaction",
+      ].sort(),
     );
   });
 
@@ -161,12 +170,87 @@ describe("/api/mcp", () => {
     expect(audits.map((row) => JSON.parse(row.metadataJson ?? "{}").tool)).toEqual(["add_transaction", "update_transaction"]);
   });
 
+  it("adds a recurring bill, then changes only what it is told and can pause and resume it", async () => {
+    const { token, user } = await personWithConnection("Tim Hortons", "finance:read finance:write");
+    const account = await db.account.create({ data: { userId: user.id, name: "Chequing", type: "CHEQUING" } });
+    const category = await db.category.findFirstOrThrow({ where: { userId: user.id, name: "Coffee" } });
+
+    const added = await callTool(token, "add_recurring_rule", {
+      type: "expense",
+      accountId: account.id,
+      categoryId: category.id,
+      name: "Gym",
+      amountCents: 4500,
+      cadence: "monthly",
+      nextExpectedDate: "2027-01-31",
+      cancelUrl: "https://gym.example.test/cancel",
+    });
+    expect(added.isError).toBe(false);
+    const ruleId: string = JSON.parse(added.text).rule.id;
+    expect(JSON.parse(added.text).rule).toMatchObject({ name: "Gym", amountCents: 4500, cadence: "monthly", date: "2027-01-31", autoPost: false });
+
+    // January posted: the rule now waits on Feb 28 but still falls on the last day of the month.
+    await db.recurringTransaction.update({ where: { id: ruleId }, data: { nextExpectedDate: new Date(Date.UTC(2027, 1, 28)) } });
+    const raised = await callTool(token, "update_recurring_rule", { ruleId, amountCents: 5000 });
+    expect(raised.isError).toBe(false);
+    expect(await db.recurringTransaction.findUniqueOrThrow({ where: { id: ruleId } })).toMatchObject({
+      name: "Gym",
+      amountCents: 5000,
+      cadence: "MONTHLY",
+      categoryId: category.id,
+      accountId: account.id,
+      nextExpectedDate: new Date(Date.UTC(2027, 1, 28)),
+      anchorDay: 31,
+      cancelUrl: "https://gym.example.test/cancel",
+      enabled: true,
+    });
+
+    await callTool(token, "update_recurring_rule", { ruleId, decideBy: "2027-03-01" });
+    expect(await db.recurringTransaction.findUniqueOrThrow({ where: { id: ruleId } })).toMatchObject({
+      cancelUrl: "https://gym.example.test/cancel",
+      decideBy: new Date(Date.UTC(2027, 2, 1)),
+    });
+
+    const paused = await callTool(token, "update_recurring_rule", { ruleId, status: "paused" });
+    expect(JSON.parse(paused.text).rule).toMatchObject({ id: ruleId, enabled: false, amountCents: 5000 });
+    await callTool(token, "update_recurring_rule", { ruleId, status: "active" });
+    expect((await db.recurringTransaction.findUniqueOrThrow({ where: { id: ruleId } })).enabled).toBe(true);
+
+    const audits = await db.auditLog.findMany({ where: { userId: user.id, action: "mcp_change" }, orderBy: { createdAt: "asc" } });
+    expect(audits.map((row) => JSON.parse(row.metadataJson ?? "{}").tool)).toEqual([
+      "add_recurring_rule",
+      "update_recurring_rule",
+      "update_recurring_rule",
+      "update_recurring_rule",
+      "update_recurring_rule",
+    ]);
+  });
+
   it("will not let a change reach another person's entry", async () => {
     const mine = await personWithConnection("Tim Hortons", "finance:read finance:write");
     const theirs = await personWithConnection("Their secret purchase");
     const attempt = await callTool(mine.token, "update_transaction", { transactionId: theirs.transaction.id, title: "Hijacked" });
     expect(attempt.isError).toBe(true);
     expect((await db.transaction.findUniqueOrThrow({ where: { id: theirs.transaction.id } })).title).toBe("Their secret purchase");
+
+    const account = await db.account.create({ data: { userId: theirs.user.id, name: "Theirs", type: "CHEQUING" } });
+    const rule = await db.recurringTransaction.create({
+      data: {
+        userId: theirs.user.id,
+        accountId: account.id,
+        categoryId: theirs.transaction.categoryId!,
+        type: "EXPENSE",
+        name: "Their rent",
+        amountCents: 150000,
+        cadence: "MONTHLY",
+        nextExpectedDate: new Date(Date.UTC(2027, 0, 1)),
+      },
+    });
+    for (const args of [{ ruleId: rule.id, amountCents: 1 }, { ruleId: rule.id, status: "paused" }]) {
+      const ruleAttempt = await callTool(mine.token, "update_recurring_rule", args);
+      expect(ruleAttempt).toEqual({ isError: true, text: "No recurring rule with that id." });
+    }
+    expect(await db.recurringTransaction.findUniqueOrThrow({ where: { id: rule.id } })).toMatchObject({ amountCents: 150000, enabled: true });
   });
 
   it("answers from the token owner's data and never another person's", async () => {
