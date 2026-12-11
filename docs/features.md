@@ -307,7 +307,8 @@ Sections are defined once in `src/lib/settings-sections.ts` (sidebar, home list,
     Claude on the web, desktop and phone; other apps get the numbers as text): spending by category,
     spending against the expected pace, budgets, income and spending by month, net worth or one
     account's balance, a category's or payee's trend; each with a Table view. Write tools, when the person ticked "Also let it make changes" on the Allow page
-    (`finance:write`; `src/lib/mcp/write-tools.ts`): add an entry (waits in Needs review),
+    (`finance:write`; `src/lib/mcp/write-tools.ts`): add an entry (waits in Needs review) and
+    take it back while nobody has reviewed it (`remove_added_entry`, with Undo for 15 minutes),
     change an entry as the phone does (amount, account, a transfer's other account, dates,
     category, tags, note, title, split lines, money owed back), count it as an expense, income or
     transfer or unpair a transfer (`src/lib/entry-type.ts`, which also switches expense and income

@@ -292,8 +292,10 @@ registration.
   self-contained page in the host's sandbox that loads nothing from anywhere (its declared
   content policy allows no outside origin), never calls a tool, and puts every name on the page
   as text, never as markup.
-- Its 17 write tools (`src/lib/mcp/write-tools.ts`) need `finance:write`: add one entry (it
-  waits in Needs review), change one entry as the phone does (amount, accounts, dates, category,
+- Its 18 write tools (`src/lib/mcp/write-tools.ts`) need `finance:write`: add one entry (it
+  waits in Needs review), take back an entry it added with `add_transaction` while it still waits
+  in Needs review (kept for the website's 15-minute Undo, which the tool can also run for what it
+  removed), change one entry as the phone does (amount, accounts, dates, category,
   tags, note, title, split lines, money owed back; an entry in Needs review stays there), count it
   as an expense, income or transfer, or unpair a transfer, add, link or ignore one bank row from
   the review queue (what it books or links is flagged Needs review; ignoring cannot be undone, so
@@ -305,7 +307,7 @@ registration.
   rollover (never remove one), add an account or change its settings (archiving included),
   record a balance, add to a savings goal, dismiss an insight, close or reopen a month. Each
   runs the phone app's code for the same change and leaves an `mcp_change` audit row naming the
-  tool, app and connection. None deletes or merges anything, applies a rule to past entries, connects or syncs a bank, or touches security,
+  tool, app and connection. None merges anything, deletes anything else, applies a rule to past entries, connects or syncs a bank, or touches security,
   sign-in, webhooks or admin settings. They are listed to
   read-only connections too: calling one answers 403 `insufficient_scope` naming
   `finance:read finance:write`, which sends Claude back to the Allow page, and the tool checks

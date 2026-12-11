@@ -104,10 +104,13 @@ export function McpAuthorizeConsent({ appHost, appName, returnHost, loopback, as
             <li>add or change rules, categories, budgets and accounts, and record a balance</li>
             <li>add money to a savings goal, dismiss an insight and close a month</li>
           </ul>
-          <p className="mt-1 pl-6">What it adds, or books from the bank, waits in Needs review.</p>
+          <p className="mt-1 pl-6">
+            What it adds, posts or books from the bank waits in Needs review. Until you review an entry it added, it can take
+            it back (with Undo for 15 minutes).
+          </p>
         </div>
         <p>
-          <span className="text-slate-300">It can&apos;t:</span> {allowChanges ? "delete or merge anything" : "change or delete anything"},
+          <span className="text-slate-300">It can&apos;t:</span> {allowChanges ? "delete or merge anything else" : "change or delete anything"},
           {" "}connect or sync banks, change security settings or how you sign in, or use admin controls. Whatever it reads
           becomes part of your chat with it.
         </p>

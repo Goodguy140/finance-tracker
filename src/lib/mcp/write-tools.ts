@@ -12,7 +12,13 @@ import { loadAppRecurring } from "@/lib/api-v1/recurring";
 import { createRuleFromApi, ruleRefusal, RULE_CADENCES, storedRuleBody, updateRuleFromApi } from "@/lib/api-v1/recurring-rules";
 import { parseDecisionBody } from "@/lib/api-v1/review-queue";
 import { createTransactionRuleFromApi, loadAppRule, patchTransactionRuleFromApi } from "@/lib/api-v1/transaction-rules";
-import { createTransactionFromApi, getTransactionForApi, updateTransactionFromApi } from "@/lib/api-v1/transactions";
+import {
+  createTransactionFromApi,
+  deleteTransactionFromApi,
+  getTransactionForApi,
+  undoDeleteFromApi,
+  updateTransactionFromApi,
+} from "@/lib/api-v1/transactions";
 import { changeTransferFromApi } from "@/lib/api-v1/transfer-marking";
 import { AUDIT_ACTIONS, recordAuditLog } from "@/lib/audit-log";
 import { scheduleBudgetAlertEmails } from "@/lib/budget-alert-dispatch";
@@ -36,8 +42,9 @@ import { emitTransactionsCreated } from "@/lib/webhooks";
 /**
  * The connector's write tools, for a connection the person allowed to make changes
  * (`finance:write`). Each is one small change to one thing, through the same code the phone
- * app's route for it runs, and each leaves an `mcp_change` row in the audit log. None deletes or
- * merges. An entry can be changed as the phone changes it (amount, accounts, dates, split lines,
+ * app's route for it runs, and each leaves an `mcp_change` row in the audit log. None merges, and
+ * the one removal is taking back an entry Claude itself added that nobody has reviewed yet
+ * (`remove_added_entry`, kept for Undo as the website's delete keeps it). An entry can be changed as the phone changes it (amount, accounts, dates, split lines,
  * money owed back) and counted as an expense, income or transfer. Recurring rules, rules,
  * categories, budgets and accounts can be added and changed as on the phone (never deleted or
  * merged, and a budget never removed); security, sign-in, banks and the server's settings are out
@@ -265,6 +272,53 @@ export const WRITE_TOOLS: McpToolDefinition[] = [
       if (result.transaction.type === "expense") scheduleBudgetAlertEmails(user.id);
       await audit(caller, "update_transaction", { type: "transaction", id: result.transaction.id }, { fields: changed });
       return ok({ transaction: result.transaction });
+    },
+  }),
+
+  defineTool({
+    name: "remove_added_entry",
+    title: "Take back an entry Claude added",
+    description:
+      "Removes one entry that was added with add_transaction and still waits in Needs review, to undo a mistake such as a duplicate. Nothing else can be removed: entries the person made or has reviewed, bills posted and bank rows booked stay (change those with update_transaction). The answer's `undoId` puts it back within 15 minutes, as the website's Undo does: call again with `undoId` instead of `transactionId`.",
+    writes: true,
+    replaces: true,
+    input: z.object({
+      transactionId: id.optional().describe("The entry to take back."),
+      undoId: id.optional().describe("Put back an entry this tool removed in the last 15 minutes."),
+    }),
+    run: async (user, { transactionId, undoId }, caller) => {
+      if (!transactionId === !undoId) return refuse("Give either `transactionId` or `undoId`.");
+      if (undoId) {
+        // Only what this tool took away: the website's own Undo covers the person's deletes.
+        const removed = await prisma.auditLog.findFirst({
+          where: { userId: user.id, action: AUDIT_ACTIONS.mcp_change, targetType: "transaction", metadataJson: { contains: `"undoId":"${undoId}"` } },
+          select: { id: true },
+        });
+        if (!removed) return refuse("Nothing removed with that undoId.");
+        const restored = await undoDeleteFromApi(prisma, user.id, undoId);
+        if (!restored.ok) return refuse(restored.error);
+        if (restored.type === "EXPENSE") scheduleBudgetAlertEmails(user.id);
+        await audit(caller, "remove_added_entry", { type: "transaction", id: restored.transaction?.id ?? undoId }, { restored: undoId });
+        if (!restored.transaction) return ok({ restored: true });
+        const { attachments: _attachments, ...rest } = restored.transaction;
+        return ok({ restored: true, transaction: rest });
+      }
+
+      const entry = await prisma.transaction.findFirst({ where: { id: transactionId, userId: user.id }, select: { id: true, needsReview: true } });
+      if (!entry) return refuse("No entry with that id.");
+      const added = await prisma.auditLog.findMany({
+        where: { userId: user.id, action: AUDIT_ACTIONS.mcp_change, targetType: "transaction", targetId: entry.id },
+        select: { metadataJson: true },
+      });
+      if (!added.some((row) => JSON.parse(row.metadataJson ?? "{}").tool === "add_transaction")) {
+        return refuse("Only an entry added with add_transaction can be taken back. Change this one with update_transaction, or delete it on the website.");
+      }
+      if (!entry.needsReview) return refuse("The person has reviewed this entry since it was added, so it stays. They can delete it on the website.");
+      const deleted = await deleteTransactionFromApi(prisma, user.id, entry.id);
+      if (!deleted) return refuse("No entry with that id.");
+      if (deleted.type === "expense") scheduleBudgetAlertEmails(user.id);
+      await audit(caller, "remove_added_entry", { type: "transaction", id: entry.id }, { undoId: deleted.undoId });
+      return ok({ removed: true, undoId: deleted.undoId, undoWithinMinutes: 15 });
     },
   }),
 

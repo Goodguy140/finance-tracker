@@ -127,7 +127,7 @@ describe("/api/mcp", () => {
     const list = await (await rpc(token, "tools/list")).json();
     const tools = list.result.tools as { name: string; annotations: { readOnlyHint?: boolean } }[];
     const writers = tools.filter((tool) => tool.annotations.readOnlyHint !== true).map((tool) => tool.name);
-    expect(tools).toHaveLength(32);
+    expect(tools).toHaveLength(33);
     expect(writers.sort()).toEqual(
       [
         "add_account",
@@ -141,6 +141,7 @@ describe("/api/mcp", () => {
         "dismiss_insight",
         "post_or_skip_bill",
         "record_account_balance",
+        "remove_added_entry",
         "set_budget",
         "update_account",
         "update_category",
@@ -287,6 +288,33 @@ describe("/api/mcp", () => {
     const { transactionId } = JSON.parse(posted.text);
     expect(await db.transaction.findUniqueOrThrow({ where: { id: transactionId } })).toMatchObject({ amountCents: 8712, needsReview: true, title: "Hydro" });
     expect((await db.recurringTransaction.findUniqueOrThrow({ where: { id: rule.id } })).amountCents).toBe(9000);
+  });
+
+  it("takes back only an entry it added that nobody has reviewed, and can put it back", async () => {
+    const { token, user, transaction } = await personWithConnection("Typed by the person", "finance:read finance:write");
+    await db.transaction.update({ where: { id: transaction.id }, data: { needsReview: true } });
+    const added = JSON.parse((await callTool(token, "add_transaction", { type: "expense", amountCents: 1250, title: "Lunch twice" })).text).transaction;
+    const reviewed = JSON.parse((await callTool(token, "add_transaction", { type: "expense", amountCents: 900, title: "Looked at" })).text).transaction;
+    await db.transaction.update({ where: { id: reviewed.id }, data: { needsReview: false } });
+
+    // The person's own entry, even one still in Needs review, and one they have reviewed both stay.
+    expect((await callTool(token, "remove_added_entry", { transactionId: transaction.id })).text).toContain("Only an entry added with add_transaction");
+    expect((await callTool(token, "remove_added_entry", { transactionId: reviewed.id })).text).toContain("has reviewed this entry");
+    const stranger = await personWithConnection("Stranger", "finance:read finance:write");
+    expect((await callTool(stranger.token, "remove_added_entry", { transactionId: added.id })).isError).toBe(true);
+    expect(await db.transaction.count({ where: { userId: user.id } })).toBe(3);
+
+    const removed = JSON.parse((await callTool(token, "remove_added_entry", { transactionId: added.id })).text);
+    expect(removed).toMatchObject({ removed: true, undoWithinMinutes: 15 });
+    expect(await db.transaction.findUnique({ where: { id: added.id } })).toBeNull();
+
+    // Only what this tool removed can be put back from here, not what the person deleted.
+    const { deleteTransactionFromApi } = await import("@/lib/api-v1/transactions");
+    const personDeleted = await deleteTransactionFromApi(db, user.id, transaction.id);
+    expect(await callTool(token, "remove_added_entry", { undoId: personDeleted!.undoId })).toEqual({ isError: true, text: "Nothing removed with that undoId." });
+    expect((await callTool(stranger.token, "remove_added_entry", { undoId: removed.undoId })).isError).toBe(true);
+    const back = JSON.parse((await callTool(token, "remove_added_entry", { undoId: removed.undoId })).text);
+    expect(back.transaction).toMatchObject({ id: added.id, title: "Lunch twice", needsReview: true });
   });
 
   it("adds a recurring bill, then changes only what it is told and can pause and resume it", async () => {
