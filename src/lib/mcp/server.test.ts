@@ -179,6 +179,116 @@ describe("/api/mcp", () => {
     expect(audits.map((row) => JSON.parse(row.metadataJson ?? "{}").tool)).toEqual(["add_transaction", "update_transaction"]);
   });
 
+  it("changes an entry's amount, account, dates, split lines and money owed, still waiting in Needs review", async () => {
+    const { token, user, transaction } = await personWithConnection("Costco", "finance:read finance:write");
+    await db.transaction.update({ where: { id: transaction.id }, data: { needsReview: true } });
+    const coffee = transaction.categoryId!;
+    const groceries = await db.category.create({ data: { userId: user.id, name: "Groceries", kind: "EXPENSE" } });
+    const visa = await db.account.create({ data: { userId: user.id, name: "Visa", type: "CREDIT_CARD" } });
+
+    const moved = await callTool(token, "update_transaction", {
+      transactionId: transaction.id,
+      amountCents: 8000,
+      accountId: visa.id,
+      postedDate: "2026-12-03",
+      splits: [
+        { categoryId: groceries.id, amountCents: 6000 },
+        { categoryId: coffee, amountCents: 2000 },
+      ],
+    });
+    expect(moved.isError).toBe(false);
+    expect(JSON.parse(moved.text).transaction).toMatchObject({
+      amountCents: 8000,
+      accountId: visa.id,
+      postedDate: "2026-12-03",
+      categoryId: groceries.id,
+      needsReview: true,
+      splits: [
+        { categoryId: groceries.id, amountCents: 6000 },
+        { categoryId: coffee, amountCents: 2000 },
+      ],
+    });
+
+    // Lines that do not add up are refused whole.
+    const off = await callTool(token, "update_transaction", { transactionId: transaction.id, splits: [{ categoryId: coffee, amountCents: 1 }, { categoryId: groceries.id, amountCents: 1 }] });
+    expect(off.isError).toBe(true);
+    expect(await db.splitTransactionPart.count({ where: { transactionId: transaction.id } })).toBe(2);
+
+    // One line books it whole again, and then Sam can owe part of it.
+    await callTool(token, "update_transaction", { transactionId: transaction.id, splits: [{ categoryId: groceries.id, amountCents: 8000 }] });
+    const owed = await callTool(token, "update_transaction", { transactionId: transaction.id, owedShares: [{ name: "Sam", amountCents: 3000 }] });
+    expect(JSON.parse(owed.text).transaction).toMatchObject({ amountCents: 5000, owedToYouCents: 3000, splits: [] });
+  });
+
+  it("counts an entry as an expense, income or transfer, and refuses a switch halfway without changing anything", async () => {
+    const { token, user, transaction } = await personWithConnection("Move to savings", "finance:read finance:write");
+    const chequing = await db.account.create({ data: { userId: user.id, name: "Chequing", type: "CHEQUING" } });
+    const savings = await db.account.create({ data: { userId: user.id, name: "Savings", type: "SAVINGS" } });
+    await db.transaction.update({ where: { id: transaction.id }, data: { accountId: chequing.id } });
+    const entry = async () => db.transaction.findUniqueOrThrow({ where: { id: transaction.id }, include: { category: true } });
+
+    const marked = await callTool(token, "update_transaction", { transactionId: transaction.id, type: "transfer", transferAccountId: savings.id });
+    expect(JSON.parse(marked.text).transaction).toMatchObject({ type: "transfer", amountCents: 525, transferAccountId: savings.id });
+
+    // An unpaired transfer's amount can change; other changes wait for a second call.
+    await callTool(token, "update_transaction", { transactionId: transaction.id, amountCents: 600 });
+    expect(await entry()).toMatchObject({ type: "TRANSFER", amountCents: 600 });
+    expect((await callTool(token, "update_transaction", { transactionId: transaction.id, type: "expense", title: "x" })).isError).toBe(true);
+
+    // Money that left the account has no income it could be: refused, and the transfer stays whole.
+    const halfway = await callTool(token, "update_transaction", { transactionId: transaction.id, type: "income" });
+    expect(halfway).toEqual({ isError: true, text: "This was money going out, so as income it needs the amount that came in: send amountCents." });
+    expect(await entry()).toMatchObject({ type: "TRANSFER", amountCents: 600, transferAccountId: savings.id });
+
+    const income = await callTool(token, "update_transaction", { transactionId: transaction.id, type: "income", amountCents: 600 });
+    expect(JSON.parse(income.text).transaction).toMatchObject({ type: "income", amountCents: 600, transferAccountId: null });
+    expect((await entry()).category).toMatchObject({ kind: "INCOME" });
+
+    // Income back to an expense keeps the money coming in: a refund.
+    const refund = await callTool(token, "update_transaction", { transactionId: transaction.id, type: "expense", categoryId: transaction.categoryId });
+    expect(JSON.parse(refund.text).transaction).toMatchObject({ type: "expense", amountCents: -600, categoryId: transaction.categoryId });
+  });
+
+  it("unpairs a transfer before its amount can change, and posts a varying bill for Needs review", async () => {
+    const { token, user, transaction } = await personWithConnection("Visa payment", "finance:read finance:write");
+    const chequing = await db.account.create({ data: { userId: user.id, name: "Chequing", type: "CHEQUING" } });
+    const visa = await db.account.create({ data: { userId: user.id, name: "Visa", type: "CREDIT_CARD" } });
+    const transfers = await db.category.create({ data: { userId: user.id, name: "Transfers", kind: "TRANSFER" } });
+    const leg = (accountId: string, transferAccountId: string, amountCents: number) =>
+      db.transaction.create({
+        data: { userId: user.id, categoryId: transfers.id, type: "TRANSFER", accountId, transferAccountId, amountCents, date: new Date(Date.UTC(2026, 11, 5)), title: "Payment" },
+      });
+    const out = await leg(chequing.id, visa.id, 40000);
+    const into = await leg(visa.id, chequing.id, -40000);
+    await db.transaction.update({ where: { id: out.id }, data: { transferPeerId: into.id } });
+    await db.transaction.update({ where: { id: into.id }, data: { transferPeerId: out.id } });
+
+    const paired = await callTool(token, "update_transaction", { transactionId: out.id, amountCents: 1 });
+    expect(paired.isError).toBe(true);
+    expect(paired.text).toContain("unpair");
+    const unpaired = await callTool(token, "update_transaction", { transactionId: out.id, unpair: true });
+    expect(JSON.parse(unpaired.text).transaction).toMatchObject({ type: "transfer", transferAccountId: null });
+    expect((await db.transaction.findUniqueOrThrow({ where: { id: into.id } })).transferPeerId).toBeNull();
+    expect((await callTool(token, "update_transaction", { transactionId: out.id, amountCents: 35000 })).isError).toBe(false);
+
+    const rule = await db.recurringTransaction.create({
+      data: {
+        userId: user.id,
+        accountId: chequing.id,
+        categoryId: transaction.categoryId!,
+        type: "EXPENSE",
+        name: "Hydro",
+        amountCents: 9000,
+        cadence: "MONTHLY",
+        nextExpectedDate: new Date(Date.UTC(2026, 11, 10)),
+      },
+    });
+    const posted = await callTool(token, "post_or_skip_bill", { ruleId: rule.id, expectedDate: "2026-12-10", action: "post", amountCents: 8712 });
+    const { transactionId } = JSON.parse(posted.text);
+    expect(await db.transaction.findUniqueOrThrow({ where: { id: transactionId } })).toMatchObject({ amountCents: 8712, needsReview: true, title: "Hydro" });
+    expect((await db.recurringTransaction.findUniqueOrThrow({ where: { id: rule.id } })).amountCents).toBe(9000);
+  });
+
   it("adds a recurring bill, then changes only what it is told and can pause and resume it", async () => {
     const { token, user } = await personWithConnection("Tim Hortons", "finance:read finance:write");
     const account = await db.account.create({ data: { userId: user.id, name: "Chequing", type: "CHEQUING" } });

@@ -308,8 +308,11 @@ Sections are defined once in `src/lib/settings-sections.ts` (sidebar, home list,
     spending against the expected pace, budgets, income and spending by month, net worth or one
     account's balance, a category's or payee's trend; each with a Table view. Write tools, when the person ticked "Also let it make changes" on the Allow page
     (`finance:write`; `src/lib/mcp/write-tools.ts`): add an entry (waits in Needs review),
-    change an entry's category, tags, note, title or date, add, link or ignore one bank row
-    (flagged Needs review), post or skip a bill, add or change a
+    change an entry as the phone does (amount, account, a transfer's other account, dates,
+    category, tags, note, title, split lines, money owed back), count it as an expense, income or
+    transfer or unpair a transfer (`src/lib/entry-type.ts`, which also switches expense and income
+    directly, keeping the way the money moved), add, link or ignore one bank row
+    (flagged Needs review), post (with this time's amount, waiting in Needs review) or skip a bill, add or change a
     recurring rule (pause, resume, mark a bill cancelled), add or change rules, categories
     (never merged), budgets (never removed) and accounts, record a balance, add to a savings
     goal, dismiss an insight, close or reopen a month; each audit-logged as `mcp_change`.

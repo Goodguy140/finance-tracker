@@ -98,7 +98,7 @@ export function McpAuthorizeConsent({ appHost, appName, returnHost, loopback, as
             <span>Also let it make changes, one at a time:</span>
           </label>
           <ul className="mt-1 list-disc space-y-0.5 pl-10">
-            <li>add entries and change an entry&apos;s category, tags, note, title or date</li>
+            <li>add entries and change them: amount, account, category, dates, splits, tags, whether it&apos;s a transfer</li>
             <li>add, link or ignore rows in your bank review queue</li>
             <li>post or skip bills, and add or change recurring bills, pay and transfers</li>
             <li>add or change rules, categories, budgets and accounts, and record a balance</li>
@@ -107,7 +107,7 @@ export function McpAuthorizeConsent({ appHost, appName, returnHost, loopback, as
           <p className="mt-1 pl-6">What it adds, or books from the bank, waits in Needs review.</p>
         </div>
         <p>
-          <span className="text-slate-300">It can&apos;t:</span> {allowChanges ? "delete or merge anything, change an entry's amount or account" : "change or delete anything"},
+          <span className="text-slate-300">It can&apos;t:</span> {allowChanges ? "delete or merge anything" : "change or delete anything"},
           {" "}connect or sync banks, change security settings or how you sign in, or use admin controls. Whatever it reads
           becomes part of your chat with it.
         </p>
