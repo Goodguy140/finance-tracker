@@ -79,7 +79,8 @@ Most of these can also be set under **Settings → Server admin**; a value set i
 The server includes a remote MCP connector, so Claude (on the web, desktop and phone apps, and
 Claude Code) can read a person's own finances when they allow it, and make small changes if
 they also tick "Also let it make changes": add an entry (it waits in Needs review), change an
-entry's category, tags, note, title or date, post or skip a bill, add or change a recurring
+entry's category, tags, note, title or date, add, link or ignore a bank row (what it books
+waits in Needs review), post or skip a bill, add or change a recurring
 bill, pay or transfer (or pause it), add to a savings goal, dismiss an insight, or close a
 month. It can never delete anything.
 

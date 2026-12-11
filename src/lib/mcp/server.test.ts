@@ -127,13 +127,14 @@ describe("/api/mcp", () => {
     const list = await (await rpc(token, "tools/list")).json();
     const tools = list.result.tools as { name: string; annotations: { readOnlyHint?: boolean } }[];
     const writers = tools.filter((tool) => tool.annotations.readOnlyHint !== true).map((tool) => tool.name);
-    expect(tools).toHaveLength(21);
+    expect(tools).toHaveLength(22);
     expect(writers.sort()).toEqual(
       [
         "add_recurring_rule",
         "add_transaction",
         "close_month",
         "contribute_to_goal",
+        "decide_bank_row",
         "dismiss_insight",
         "post_or_skip_bill",
         "update_recurring_rule",
@@ -224,6 +225,55 @@ describe("/api/mcp", () => {
       "update_recurring_rule",
       "update_recurring_rule",
     ]);
+  });
+
+  it("decides the bank rows it is asked to, one per call, and flags what it booked for the person to check", async () => {
+    const { token, user, transaction } = await personWithConnection("Tim Hortons", "finance:read finance:write");
+    const account = await db.account.create({ data: { userId: user.id, name: "Chequing", type: "CHEQUING" } });
+    const item = await db.plaidItem.create({
+      data: { userId: user.id, itemId: `item-${seq}`, institutionName: "Tangerine", accessTokenEnc: "x", requestedDays: 90, historyCutoff: new Date(Date.UTC(2026, 5, 1)) },
+    });
+    const plaidAccount = await db.plaidAccount.create({
+      data: { userId: user.id, plaidItemId: item.id, plaidAccountId: `pa-${seq}`, name: "Chequing", plaidType: "depository", accountId: account.id },
+    });
+    const staged = (plaidTransactionId: string, amountCents: number, date: Date) =>
+      db.plaidStagedTransaction.create({
+        data: {
+          userId: user.id,
+          plaidItemId: item.id,
+          plaidAccountRowId: plaidAccount.id,
+          plaidTransactionId,
+          name: `BANK ${plaidTransactionId}`,
+          amountCents,
+          type: "EXPENSE",
+          date,
+          suggestedCategoryId: transaction.categoryId,
+          suggestedAccountId: account.id,
+        },
+      });
+    const toAdd = await staged(`add-${seq}`, 1899, new Date(Date.UTC(2026, 11, 3)));
+    const toLink = await staged(`link-${seq}`, 525, transaction.date);
+    const toIgnore = await staged(`ignore-${seq}`, 300, new Date(Date.UTC(2026, 11, 4)));
+
+    const added = await callTool(token, "decide_bank_row", { rowId: toAdd.id, decision: "add" });
+    expect(added.isError).toBe(false);
+    expect(JSON.parse(added.text).transaction).toMatchObject({ amountCents: 1899, needsReview: true });
+
+    const linked = await callTool(token, "decide_bank_row", { rowId: toLink.id, decision: "link", transactionId: transaction.id });
+    expect(linked.isError).toBe(false);
+    expect((await db.transaction.findUniqueOrThrow({ where: { id: transaction.id } })).needsReview).toBe(true);
+
+    await callTool(token, "decide_bank_row", { rowId: toIgnore.id, decision: "ignore" });
+    const statuses = await db.plaidStagedTransaction.findMany({ where: { userId: user.id }, orderBy: { amountCents: "asc" } });
+    expect(statuses.map((row) => row.status)).toEqual(["IGNORED", "LINKED", "ADDED"]);
+
+    const again = await callTool(token, "decide_bank_row", { rowId: toAdd.id, decision: "add" });
+    expect(again.isError).toBe(true);
+    expect(await db.transaction.count({ where: { userId: user.id } })).toBe(2);
+
+    const stranger = await personWithConnection("Stranger", "finance:read finance:write");
+    const reach = await callTool(stranger.token, "decide_bank_row", { rowId: toIgnore.id, decision: "add" });
+    expect(reach.isError).toBe(true);
   });
 
   it("will not let a change reach another person's entry", async () => {

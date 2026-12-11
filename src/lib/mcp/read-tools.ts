@@ -332,7 +332,7 @@ export const READ_TOOLS: McpToolDefinition[] = [
     name: "get_review_queue",
     title: "Bank rows waiting for review",
     description:
-      "Transactions the bank sent that the person has not added, linked or ignored yet, each with the match the app suggests, and changes the bank made to entries already in the log. Look only: deciding each row stays with the person.",
+      "Transactions the bank sent that the person has not added, linked or ignored yet, each with its `id`, the category the app proposes and the entry it may already be (`match`), and changes the bank made to entries already in the log. decide_bank_row decides a row when the person asks you to.",
     input: z.object({}),
     run: async (user) => {
       const queue = await reviewQueueForApi(prisma, user.id);

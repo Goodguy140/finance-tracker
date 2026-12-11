@@ -173,6 +173,10 @@ and it is why a bank revising or withdrawing a committed transaction updates the
 and raises a flag rather than editing the user's record. A revision whose amount still equals
 the user's (a rename, a re-categorisation) only updates the staged copy — there is nothing to
 ask (`keepChangedRevisions`).
+Claude's connector can decide a row too (`decide_bank_row` in `src/lib/mcp/write-tools.ts`), but
+only on a connection the person allowed to make changes, one row per call, and whatever it books
+or links is flagged `needsReview` so the person still sees it. Never add a tool or sweep that
+decides rows in bulk or without being asked.
 
 **Webhooks only raise and clear prompts — except consent withdrawn at Plaid.**
 `/api/plaid/webhook` sits outside the session gate, so the ES256 signature check
