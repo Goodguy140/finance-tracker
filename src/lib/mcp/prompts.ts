@@ -60,9 +60,10 @@ export const PROMPTS: readonly McpPromptDefinition[] = [
     text: () =>
       [
         "Go through the bank rows waiting for review in my Finance Tracker (get_review_queue).",
-        "For each row, propose one of: add it (with its category, using list_accounts_and_categories), link it to the entry it already is (its match), or ignore it, and say why in a few words. Group rows that are clearly the same kind.",
-        "Then wait. For the rows I agree to, use decide_bank_row, one row per call, and tell me what was done.",
-        "Never decide a row I did not agree to.",
+        "For each row, propose one of: add it (with its category, using list_accounts_and_categories), link it to the entry it already is (its match), pair it with the other side of a transfer (its transferPair), or ignore it, and say why in a few words. Group rows that are clearly the same kind.",
+        "List the changes the bank made to entries already in my log (revisions) too, and propose taking the bank's values or keeping mine.",
+        "Then wait. For the rows I agree to, use decide_bank_row, and for the changes decide_bank_change, one per call, and tell me what was done.",
+        "Never decide a row or change I did not agree to.",
       ].join(" "),
   },
   {

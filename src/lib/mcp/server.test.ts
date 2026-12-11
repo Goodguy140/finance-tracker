@@ -127,7 +127,7 @@ describe("/api/mcp", () => {
     const list = await (await rpc(token, "tools/list")).json();
     const tools = list.result.tools as { name: string; annotations: { readOnlyHint?: boolean } }[];
     const writers = tools.filter((tool) => tool.annotations.readOnlyHint !== true).map((tool) => tool.name);
-    expect(tools).toHaveLength(40);
+    expect(tools).toHaveLength(41);
     expect(writers.sort()).toEqual(
       [
         "add_account",
@@ -139,6 +139,7 @@ describe("/api/mcp", () => {
         "add_transaction",
         "close_month",
         "contribute_to_goal",
+        "decide_bank_change",
         "decide_bank_row",
         "dismiss_insight",
         "mark_owed_paid",
@@ -473,6 +474,33 @@ describe("/api/mcp", () => {
     const stranger = await personWithConnection("Stranger", "finance:read finance:write");
     const reach = await callTool(stranger.token, "decide_bank_row", { rowId: toIgnore.id, decision: "add" });
     expect(reach.isError).toBe(true);
+
+    // Two rows that are one transfer are booked as its two sides, flagged for the person.
+    const savings = await db.account.create({ data: { userId: user.id, name: "Savings", type: "SAVINGS" } });
+    const savingsRow = await db.plaidAccount.create({
+      data: { userId: user.id, plaidItemId: item.id, plaidAccountId: `ps-${seq}`, name: "Savings", plaidType: "depository", accountId: savings.id },
+    });
+    const out = await staged(`out-${seq}`, 20000, new Date(Date.UTC(2026, 11, 6)));
+    await db.plaidStagedTransaction.update({ where: { id: out.id }, data: { type: "TRANSFER" } });
+    const into = await db.plaidStagedTransaction.create({
+      data: { userId: user.id, plaidItemId: item.id, plaidAccountRowId: savingsRow.id, plaidTransactionId: `in-${seq}`, name: "FROM CHEQUING", amountCents: 20000, type: "INCOME", date: new Date(Date.UTC(2026, 11, 6)), suggestedAccountId: savings.id },
+    });
+    const paired = JSON.parse((await callTool(token, "decide_bank_row", { rowId: out.id, decision: "pair", peerRowId: into.id })).text);
+    const legs = await db.transaction.findMany({ where: { id: { in: paired.transactionIds } }, orderBy: { amountCents: "desc" } });
+    expect(legs.map((leg) => [leg.type, leg.amountCents, leg.accountId, leg.needsReview])).toEqual([
+      ["TRANSFER", 20000, account.id, true],
+      ["TRANSFER", -20000, savings.id, true],
+    ]);
+    expect(legs[0].transferPeerId).toBe(legs[1].id);
+
+    // A change the bank made to an entry already in the log: taken only while it waits.
+    await db.transaction.update({ where: { id: transaction.id }, data: { needsReview: false } });
+    expect(await callTool(token, "decide_bank_change", { revisionId: toLink.id, action: "take" })).toEqual({ isError: true, text: "No bank change waiting with that id." });
+    await db.plaidStagedTransaction.update({ where: { id: toLink.id }, data: { amountCents: 575, revisedAfterResolveAt: new Date() } });
+    expect((await callTool(stranger.token, "decide_bank_change", { revisionId: toLink.id, action: "take" })).isError).toBe(true);
+    await callTool(token, "decide_bank_change", { revisionId: toLink.id, action: "take" });
+    expect(await db.transaction.findUniqueOrThrow({ where: { id: transaction.id } })).toMatchObject({ amountCents: 575, needsReview: true });
+    expect((await db.plaidStagedTransaction.findUniqueOrThrow({ where: { id: toLink.id } })).revisedAfterResolveAt).toBeNull();
   });
 
   it("adds and changes rules, categories, budgets and accounts, but never merges two categories", async () => {
