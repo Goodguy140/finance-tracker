@@ -56,6 +56,16 @@ describe("proxy matcher", () => {
     expect(matcher.test("/oauth/authorize")).toBe(true);
   });
 
+  it("lets an AI app call the connector and read its resource metadata, and nothing beside them", () => {
+    expect(matcher.test("/api/mcp")).toBe(false);
+    expect(matcher.test("/.well-known/oauth-protected-resource")).toBe(false);
+    expect(matcher.test("/.well-known/oauth-protected-resource/api/mcp")).toBe(false);
+    expect(matcher.test("/api/mcp/x")).toBe(true);
+    expect(matcher.test("/api/mcpx")).toBe(true);
+    expect(matcher.test("/.well-known/oauth-protected-resource/x")).toBe(true);
+    expect(matcher.test("/.well-known/oauth-protected-resource/api/mcp/x")).toBe(true);
+  });
+
   it("lets calendar apps fetch a calendar feed link, and nothing beside it", () => {
     expect(matcher.test("/api/calendar/cal_abc.ics")).toBe(false);
     expect(matcher.test("/api/calendar")).toBe(true);

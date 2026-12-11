@@ -97,6 +97,11 @@ export function serializeTransaction(tx: Row) {
 
 /** Newest first. `nextCursor` is set while more rows remain; pass it back as `cursor`. */
 export async function listTransactionsForApi(db: PrismaClient, userId: string, query: ListQuery) {
+  return transactionPageForApi(db, userId, listTransactionsWhere(userId, query), query.limit, query.cursor);
+}
+
+/** What a list query finds, for one user; the AI connector's search adds its totals to the same rows. */
+export function listTransactionsWhere(userId: string, query: Omit<ListQuery, "limit" | "cursor">): Prisma.TransactionWhereInput {
   const toExclusive = query.to ? new Date(dateFromYmd(query.to).getTime() + 86_400_000) : undefined;
   const where: Prisma.TransactionWhereInput = {
     userId,
@@ -110,7 +115,7 @@ export async function listTransactionsForApi(db: PrismaClient, userId: string, q
     ...(query.needsReview ? { needsReview: query.needsReview === "true" } : {}),
     ...(query.q ? { AND: [transactionSearchWhere(userId, { query: query.q })] } : {}),
   };
-  return transactionPageForApi(db, userId, where, query.limit, query.cursor);
+  return where;
 }
 
 /** One page of the transactions `where` finds, newest first, as `GET /api/v1/transactions` lists them. */
