@@ -38,6 +38,7 @@ export const AUDIT_ACTIONS = {
   mcp_connected: "mcp_connected",
   mcp_disconnected: "mcp_disconnected",
   mcp_refresh_token_reused: "mcp_refresh_token_reused",
+  mcp_change: "mcp_change",
   webhook_created: "webhook_created",
   webhook_deleted: "webhook_deleted",
   calendar_feed_created: "calendar_feed_created",

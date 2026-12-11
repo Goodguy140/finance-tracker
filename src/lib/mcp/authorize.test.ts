@@ -64,7 +64,7 @@ describe("resolveMcpAuthorizeRequest", () => {
     expect(back.searchParams.get("error")).toBe("invalid_request");
     expect(back.searchParams.get("state")).toBe("abc");
 
-    const scoped = await resolveMcpAuthorizeRequest({ ...query, scope: "finance:write" }, deps);
+    const scoped = await resolveMcpAuthorizeRequest({ ...query, scope: "finance:admin" }, deps);
     expect(scoped.status === "invalid" && new URL(scoped.returnUrl).searchParams.get("error")).toBe("invalid_scope");
   });
 });

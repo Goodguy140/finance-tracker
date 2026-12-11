@@ -459,6 +459,11 @@ export async function updateTransactionFromApi(
   userId: string,
   id: string,
   body: unknown,
+  /**
+   * False for an AI app's edit: a person has not looked at the entry, so one still waiting in
+   * Needs review keeps waiting there. The phone app is the person, so it counts as a look.
+   */
+  { marksReviewed = true }: { marksReviewed?: boolean } = {},
 ): Promise<UpdateResult> {
   const parsed = updateSchema.safeParse(body);
   if (!parsed.success) {
@@ -578,7 +583,7 @@ export async function updateTransactionFromApi(
     await tx.transaction.update({
       where: { id: existing.id },
       data: {
-        needsReview: false,
+        ...(marksReviewed ? { needsReview: false } : {}),
         ...(input.title !== undefined ? { title: input.title || null } : {}),
         ...(input.note !== undefined ? { note: input.note || null } : {}),
         ...(input.date !== undefined ? { date: dateFromYmd(input.date) } : {}),

@@ -21,7 +21,7 @@ Project site: https://goodguy140.github.io/finance-tracker/ (source in [`site/`]
 - **Bank sync** through Plaid; synced transactions wait in a review queue and are never posted on their own; you choose which of your categories each Plaid category is suggested as
 - **Multi-user** with roles, Google or Authentik SSO, passkeys, and an admin audit log
 - **Backup and restore** of each user's data, plus an API with personal access tokens (read your data, add expenses and income) and signed webhooks
-- **Connect Claude** as a custom connector so it can answer questions about your finances (off until a server admin turns it on; see below)
+- **Connect Claude** as a custom connector so it can answer questions about your finances and, if you allow it, add and tidy entries (off until a server admin turns it on; see below)
 
 ## Quick start
 
@@ -77,12 +77,16 @@ Most of these can also be set under **Settings → Server admin**; a value set i
 ### Connect Claude
 
 The server includes a remote MCP connector, so Claude (on the web, desktop and phone apps, and
-Claude Code) can read a person's own finances when they allow it.
+Claude Code) can read a person's own finances when they allow it, and make small changes if
+they also tick "Also let it make changes": add an entry (it waits in Needs review), change an
+entry's category, tags, note, title or date, post or skip a bill, add to a savings goal,
+dismiss an insight, or close a month. It can never delete anything.
 
 1. A server admin turns on **Settings → Server admin → Integrations → AI apps** (or sets
    `MCP_CONNECTORS=true`). That card shows the connector address, `<NEXTAUTH_URL>/api/mcp`.
 2. Each person adds a custom connector in Claude (Customize → Connectors → Add custom connector)
-   with that address, then signs in and allows it on this server's Allow page. Claude Code:
+   with that address, then signs in and allows it on this server's Allow page. In Claude, set
+   the write tools to ask before running if you want to approve each change. Claude Code:
    `claude mcp add --transport http finance <NEXTAUTH_URL>/api/mcp`.
 3. Connections are listed, and can be disconnected, under **Settings → Security → Connected AI apps**.
 

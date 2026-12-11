@@ -38,12 +38,19 @@ import { transactionTotalsWhere } from "@/lib/search/search-data";
 /** An answer, or a refusal to hand back to the model as a tool error. */
 export type ToolOutcome = { ok: true; data: unknown } | { ok: false; error: string };
 
-export type ReadToolDefinition<Shape extends z.ZodRawShape = z.ZodRawShape> = {
+/** Who is calling, for the audit log a write leaves. */
+export type ToolCaller = { user: User; connectionId: string; app: string; headers: Headers };
+
+export type McpToolDefinition<Shape extends z.ZodRawShape = z.ZodRawShape> = {
   name: string;
   title: string;
   description: string;
   input: z.ZodObject<Shape>;
-  run: (user: User, args: z.infer<z.ZodObject<Shape>>) => Promise<ToolOutcome>;
+  /** Write tools need `finance:write` as well as `finance:read`, and are limited harder. */
+  writes?: true;
+  /** For a write tool, whether it replaces something the person had (MCP `destructiveHint`). */
+  replaces?: boolean;
+  run: (user: User, args: z.infer<z.ZodObject<Shape>>, caller: ToolCaller) => Promise<ToolOutcome>;
 };
 
 const ok = (data: unknown): ToolOutcome => ({ ok: true, data });
@@ -74,11 +81,13 @@ function periodOf(user: User, args: { month?: string; range?: string; from?: str
   return parseAppPeriod(queryOf(args), user.timezone);
 }
 
-function define<Shape extends z.ZodRawShape>(tool: ReadToolDefinition<Shape>): ReadToolDefinition {
-  return tool as unknown as ReadToolDefinition;
+export function defineTool<Shape extends z.ZodRawShape>(tool: McpToolDefinition<Shape>): McpToolDefinition {
+  return tool as unknown as McpToolDefinition;
 }
 
-export const READ_TOOLS: ReadToolDefinition[] = [
+const define = defineTool;
+
+export const READ_TOOLS: McpToolDefinition[] = [
   define({
     name: "list_accounts_and_categories",
     title: "Accounts, categories and tags",

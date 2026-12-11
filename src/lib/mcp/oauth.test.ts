@@ -88,11 +88,19 @@ describe("authorization request", () => {
     expect(lib.parseMcpAuthorizeParams({ ...base, resource: RESOURCE }, RESOURCE).ok).toBe(true);
   });
 
-  it("grants read, accepts offline_access, and refuses any scope that doesn't exist", () => {
+  it("reads read and write requests, write always with read, and refuses any scope that doesn't exist", () => {
     expect(lib.parseMcpScopes(undefined)).toEqual(["finance:read"]);
     expect(lib.parseMcpScopes("finance:read offline_access")).toEqual(["finance:read"]);
     expect(lib.parseMcpScopes("offline_access")).toEqual(["finance:read"]);
-    expect(lib.parseMcpScopes("finance:read finance:write")).toBeNull();
+    expect(lib.parseMcpScopes("finance:write")).toEqual(["finance:read", "finance:write"]);
+    expect(lib.parseMcpScopes("finance:read finance:admin")).toBeNull();
+  });
+
+  it("grants changes only when the person ticked them, whatever the app asked", () => {
+    expect(lib.grantedMcpScopes(false)).toEqual(["finance:read"]);
+    expect(lib.grantedMcpScopes(true)).toEqual(["finance:read", "finance:write"]);
+    expect(lib.mcpScopesIncludeWrite(lib.parseMcpScopes("finance:read")!)).toBe(false);
+    expect(lib.mcpScopesIncludeWrite(lib.parseMcpScopes("finance:write")!)).toBe(true);
   });
 
   it("hands the code back with the app's state and this server as the issuer", () => {

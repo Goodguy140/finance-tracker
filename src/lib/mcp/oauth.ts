@@ -103,20 +103,36 @@ export function parseMcpAuthorizeParams(
     return { ok: false, error: "invalid_target", description: `Tokens from this server are only for ${resourceUrl}.` };
   }
   const scopes = parseMcpScopes(single(params.scope));
-  if (!scopes) return { ok: false, error: "invalid_scope", description: `The only scope offered is ${MCP_SCOPES.read}.` };
+  if (!scopes) {
+    return { ok: false, error: "invalid_scope", description: `The scopes offered are ${SUPPORTED_MCP_SCOPES.join(" and ")}.` };
+  }
   return { ok: true, params: { codeChallenge, state: rawState ?? null, scopes } };
 }
 
 /**
- * The scopes a token gets. Unnamed means read; `offline_access` is accepted and adds nothing
- * (every connection gets a refresh token); anything else is refused rather than dropped, so an
- * app asking for more than exists learns it.
+ * The scopes an app asked for. Unnamed means read, and write always comes with read;
+ * `offline_access` is accepted and adds nothing (every connection gets a refresh token); anything
+ * else is refused rather than dropped, so an app asking for more than exists learns it. What
+ * the token gets is the person's choice on the Allow page (`grantedMcpScopes`).
  */
 export function parseMcpScopes(raw: string | undefined): string[] | null {
   const asked = (raw ?? "").split(" ").filter(Boolean);
   if (asked.some((scope) => scope !== OFFLINE_ACCESS_SCOPE && !SUPPORTED_MCP_SCOPES.includes(scope))) return null;
-  const granted = asked.filter((scope) => SUPPORTED_MCP_SCOPES.includes(scope));
-  return granted.length > 0 ? [...new Set(granted)] : [MCP_SCOPES.read];
+  return asked.includes(MCP_SCOPES.write) ? [MCP_SCOPES.read, MCP_SCOPES.write] : [MCP_SCOPES.read];
+}
+
+/** Whether an app asked to make changes, so the Allow page offers that already ticked. */
+export function mcpScopesIncludeWrite(scopes: readonly string[]): boolean {
+  return scopes.includes(MCP_SCOPES.write);
+}
+
+/**
+ * What a token carries: read, and write only when the person ticked it on the Allow page,
+ * whatever the app asked for. Granting more or less than asked is the server's call (RFC 6749
+ * 3.3); the token response's `scope` tells the app what it got.
+ */
+export function grantedMcpScopes(allowChanges: boolean): string[] {
+  return allowChanges ? [MCP_SCOPES.read, MCP_SCOPES.write] : [MCP_SCOPES.read];
 }
 
 /** The address the app gets back: the code, or an error, with its `state` and this server's `iss` (RFC 9207). */

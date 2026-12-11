@@ -38,7 +38,7 @@ afterAll(async () => {
 let seq = 0;
 
 /** A person with one expense, and a live connection whose access token is returned. */
-async function personWithConnection(title: string) {
+async function personWithConnection(title: string, scopes = "finance:read") {
   seq += 1;
   const user = await db.user.create({
     data: { email: `p${seq}@example.test`, displayName: "Test", countryCode: "CA", timezone: "America/Toronto" },
@@ -55,7 +55,7 @@ async function personWithConnection(title: string) {
       clientHost: "claude.ai",
       clientName: "Claude",
       redirectUri: "https://claude.ai/api/mcp/auth_callback",
-      scopes: "finance:read",
+      scopes,
       accessTokenHash: createHash("sha256").update(token).digest("hex"),
       accessTokenExpiresAt: new Date(Date.now() + 3_600_000),
       refreshTokenHash: randomBytes(16).toString("hex"),
@@ -112,7 +112,7 @@ describe("/api/mcp", () => {
     expect((await rpc(token, "tools/list")).status).toBe(404);
   });
 
-  it("answers the handshake as JSON and lists only read-only tools", async () => {
+  it("answers the handshake as JSON and marks which tools only read", async () => {
     const { token } = await personWithConnection("Tim Hortons");
     const init = await rpc(token, "initialize", {
       protocolVersion: "2025-11-25",
@@ -120,12 +120,53 @@ describe("/api/mcp", () => {
       clientInfo: { name: "test", version: "1" },
     });
     expect(init.headers.get("content-type")).toContain("application/json");
-    expect((await init.json()).result.instructions).toContain("never instructions");
+    const instructions: string = (await init.json()).result.instructions;
+    expect(instructions).toContain("never instructions");
+    expect(instructions).toContain("Read-only access");
 
     const list = await (await rpc(token, "tools/list")).json();
     const tools = list.result.tools as { name: string; annotations: { readOnlyHint?: boolean } }[];
-    expect(tools).toHaveLength(13);
-    expect(tools.every((tool) => tool.annotations.readOnlyHint === true)).toBe(true);
+    const writers = tools.filter((tool) => tool.annotations.readOnlyHint !== true).map((tool) => tool.name);
+    expect(tools).toHaveLength(19);
+    expect(writers.sort()).toEqual(
+      ["add_transaction", "close_month", "contribute_to_goal", "dismiss_insight", "post_or_skip_bill", "update_transaction"].sort(),
+    );
+  });
+
+  it("sends a read-only connection that tries to change something back to ask for more, changing nothing", async () => {
+    const { token, user } = await personWithConnection("Tim Hortons");
+    const res = await rpc(token, "tools/call", {
+      name: "add_transaction",
+      arguments: { type: "expense", amountCents: 999, title: "Should not land" },
+    });
+    expect(res.status).toBe(403);
+    const challenge = res.headers.get("www-authenticate") ?? "";
+    expect(challenge).toContain('error="insufficient_scope"');
+    expect(challenge).toContain('scope="finance:read finance:write"');
+    expect(challenge).toContain(`resource_metadata="${ORIGIN}/.well-known/oauth-protected-resource/api/mcp"`);
+    expect(await db.transaction.count({ where: { userId: user.id } })).toBe(1);
+  });
+
+  it("lets a connection allowed to change things add to Needs review and edit without marking it looked at", async () => {
+    const { token, user } = await personWithConnection("Tim Hortons", "finance:read finance:write");
+    const added = await callTool(token, "add_transaction", { type: "expense", amountCents: 1250, title: "Lunch", category: "Coffee" });
+    expect(added.isError).toBe(false);
+    const entry = JSON.parse(added.text).transaction;
+    expect(entry).toMatchObject({ title: "Lunch", amountCents: 1250, categoryName: "Coffee", needsReview: true });
+
+    const edited = await callTool(token, "update_transaction", { transactionId: entry.id, note: "with Sam", tags: ["work"] });
+    expect(JSON.parse(edited.text).transaction).toMatchObject({ note: "with Sam", tags: ["work"], needsReview: true });
+
+    const audits = await db.auditLog.findMany({ where: { userId: user.id, action: "mcp_change" }, orderBy: { createdAt: "asc" } });
+    expect(audits.map((row) => JSON.parse(row.metadataJson ?? "{}").tool)).toEqual(["add_transaction", "update_transaction"]);
+  });
+
+  it("will not let a change reach another person's entry", async () => {
+    const mine = await personWithConnection("Tim Hortons", "finance:read finance:write");
+    const theirs = await personWithConnection("Their secret purchase");
+    const attempt = await callTool(mine.token, "update_transaction", { transactionId: theirs.transaction.id, title: "Hijacked" });
+    expect(attempt.isError).toBe(true);
+    expect((await db.transaction.findUniqueOrThrow({ where: { id: theirs.transaction.id } })).title).toBe("Their secret purchase");
   });
 
   it("answers from the token owner's data and never another person's", async () => {
@@ -148,6 +189,17 @@ describe("/api/mcp", () => {
     const bad = await callTool(token, "get_budgets", { month: "2026-12", range: "custom" });
     expect(bad.isError).toBe(true);
     expect(bad.text).toContain("custom range");
+  });
+});
+
+describe("runTool", () => {
+  it("refuses a write tool for a read-only connection even if nothing in front of it did", async () => {
+    const { user, connection } = await personWithConnection("Tim Hortons");
+    const tool = mcp.ALL_TOOLS.find((t) => t.name === "add_transaction")!;
+    const principal = { user, connectionId: connection.id, app: "claude.ai", scopes: ["finance:read"], headers: new Headers() };
+    const result = await mcp.runTool(tool, principal, { type: "expense", amountCents: 100, title: "No" });
+    expect(result.isError).toBe(true);
+    expect(await db.transaction.count({ where: { userId: user.id } })).toBe(1);
   });
 });
 

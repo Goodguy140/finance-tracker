@@ -10,13 +10,14 @@ const CLAUDE_CALLBACK = "https://claude.ai/api/mcp/auth_callback";
 
 /**
  * Claude connecting, played by the browser and the request fixture: the person allows Claude
- * on /oauth/authorize, Claude trades the code for tokens and calls a tool at /api/mcp, and the
- * connection ends when the person disconnects it under Settings → Security.
+ * on /oauth/authorize and ticks "Also let it make changes", Claude trades the code for tokens,
+ * reads and adds an entry at /api/mcp, the entry waits in Needs review, and the connection ends
+ * when the person disconnects it under Settings → Security.
  *
  * `ops.mcpConnectors` is a global row: upserted to on, never deleted or turned off, so no
  * other spec can see it flip. The off state is covered by unit tests.
  */
-test("Claude connects through the Allow page, reads with its token, and is disconnected from Settings", async ({ page, request, baseURL }) => {
+test("Claude connects through the Allow page, reads and adds with its token, and is disconnected from Settings", async ({ page, request, baseURL }) => {
   await prisma.serverSetting.upsert({
     where: { key: "ops.mcpConnectors" },
     create: { key: "ops.mcpConnectors", encryptedValue: encryptSecret("true") },
@@ -57,7 +58,9 @@ test("Claude connects through the Allow page, reads with its token, and is disco
   await expect(page.getByRole("heading", { name: "Connect an AI app" })).toBeVisible();
   await expect(page.getByText("Returns you to")).toContainText("claude.ai");
 
-  // Just signed in, so "confirm it's you" is already satisfied.
+  // Claude asked to read only; the person allows changes too. Just signed in, so "confirm
+  // it's you" is already satisfied.
+  await page.getByRole("checkbox", { name: /Also let it make changes/ }).check();
   await page.getByRole("button", { name: "Allow" }).click();
   await expect.poll(() => returnedTo?.origin ?? null).toBe("https://claude.ai");
   const back = returnedTo as unknown as URL;
@@ -76,23 +79,30 @@ test("Claude connects through the Allow page, reads with its token, and is disco
   const exchanged = await request.post("/api/oauth/token", { form });
   expect(exchanged.status()).toBe(200);
   const tokens = await exchanged.json();
-  expect(tokens).toMatchObject({ token_type: "Bearer", scope: "finance:read" });
+  expect(tokens).toMatchObject({ token_type: "Bearer", scope: "finance:read finance:write" });
   expect((await request.post("/api/oauth/token", { form })).status()).toBe(400);
 
-  const call = (token: string) =>
+  const call = (token: string, name = "list_accounts_and_categories", args: Record<string, unknown> = {}) =>
     request.post("/api/mcp", {
       headers: {
         authorization: `Bearer ${token}`,
         accept: "application/json, text/event-stream",
         "mcp-protocol-version": "2025-11-25",
       },
-      data: { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "list_accounts_and_categories", arguments: {} } },
+      data: { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } },
     });
   const answered = await call(tokens.access_token);
   expect(answered.status()).toBe(200);
   const listed = JSON.parse((await answered.json()).result.content[0].text);
   expect(listed.homeCurrency).toBe("CAD");
   expect(listed.accounts.length).toBeGreaterThan(0);
+
+  const title = `Lunch from Claude ${uniqueStamp()}`;
+  const added = await call(tokens.access_token, "add_transaction", { type: "expense", amountCents: 1250, title });
+  expect(added.status()).toBe(200);
+  expect((await added.json()).result.isError).toBeUndefined();
+  const saved = await prisma.transaction.findFirstOrThrow({ where: { userId: user.id, title } });
+  expect(saved).toMatchObject({ amountCents: 1250, needsReview: true });
 
   await page.goto("/settings/security");
   const card = page.getByRole("region", { name: "Connected AI apps" });

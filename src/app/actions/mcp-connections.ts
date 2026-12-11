@@ -4,17 +4,18 @@ import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { AUDIT_ACTIONS, recordAuditLog } from "@/lib/audit-log";
 import { MCP_AUTHORIZE_FIELDS, resolveMcpAuthorizeRequest } from "@/lib/mcp/authorize";
-import { createMcpAuthCode, disconnectMcpConnection, mcpRedirectUrl } from "@/lib/mcp/oauth";
+import { createMcpAuthCode, disconnectMcpConnection, grantedMcpScopes, mcpRedirectUrl } from "@/lib/mcp/oauth";
 import { prisma } from "@/lib/prisma";
 import { requireRecentIdentity } from "@/lib/recent-identity";
 import { requireUser } from "@/lib/session";
 import { formAction, formActionWithResult, getFormValue } from "./_helpers";
 
 /**
- * "Allow" on `/oauth/authorize`. A connection lets an AI app read the account until it is
- * disconnected, so issuing one changes who can get in: it needs a recent "confirm it's you",
- * like the phone app's Allow (AGENTS.md → Security). Every check the page made is made again
- * here, from the posted request. Returns the address that hands the app its code.
+ * "Allow" on `/oauth/authorize`. A connection lets an AI app read the account (and, when the
+ * person ticked `allowChanges`, make the write tools' small changes) until it is disconnected,
+ * so issuing one changes who can get in: it needs a recent "confirm it's you", like the phone
+ * app's Allow (AGENTS.md → Security). Every check the page made is made again here, from the
+ * posted request. Returns the address that hands the app its code.
  */
 export const approveMcpConnectionAction = formActionWithResult(
   async (formData: FormData): Promise<{ ok: true; redirectUrl: string }> => {
@@ -30,7 +31,8 @@ export const approveMcpConnectionAction = formActionWithResult(
       userId: user.id,
       client: request.client,
       redirectUri: request.redirectUri,
-      params: request.params,
+      // The person's choice, not the app's request, decides whether changes are allowed.
+      params: { ...request.params, scopes: grantedMcpScopes(getFormValue(formData, "allowChanges") === "1") },
     });
     if (!created.ok) throw new Error(created.error);
     return {

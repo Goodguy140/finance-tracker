@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { McpAuthorizeConsent } from "@/components/mcp-authorize-consent";
 import { IdentityConfirmationProvider } from "@/components/mfa/confirm-identity";
 import { MCP_AUTHORIZE_FIELDS, resolveMcpAuthorizeRequest } from "@/lib/mcp/authorize";
+import { mcpScopesIncludeWrite } from "@/lib/mcp/oauth";
 import { identityPromptFor } from "@/lib/recent-identity";
 import { requireLoadedUser } from "@/lib/session";
 
@@ -35,6 +36,7 @@ export default async function McpAuthorizePage({ searchParams }: { searchParams:
             appName={resolved.request.client.name}
             returnHost={resolved.request.loopback ? "a program on this computer" : new URL(resolved.request.redirectUri).host}
             loopback={resolved.request.loopback}
+            askedForChanges={mcpScopesIncludeWrite(resolved.request.params.scopes)}
             email={loaded.user.email}
             query={Object.fromEntries(
               MCP_AUTHORIZE_FIELDS.flatMap((field) => {
