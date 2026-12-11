@@ -96,13 +96,14 @@ export function McpAuthorizeConsent({ appHost, appName, returnHost, loopback, as
           />
           <span>
             Also let it make changes: add an entry (it waits in Needs review), change an entry&apos;s category, tags, note,
-            title or date, post or skip a bill, add or change a recurring bill, pay or transfer (or pause it), add money to
-            a savings goal, dismiss an insight and close a month.
+            title or date, add, link or ignore a bank row in your review queue (what it books waits in Needs review), post or
+            skip a bill, add or change a recurring bill, pay or transfer (or pause it), add money to a savings goal, dismiss
+            an insight and close a month.
           </span>
         </label>
         <p>
           <span className="text-slate-300">It can&apos;t:</span> {allowChanges ? "delete anything, change an entry's amount or account" : "change or delete anything"},
-          {" "}connect banks, decide bank rows, change settings or how you sign in, or use admin controls. Whatever it reads
+          {" "}connect or sync banks, change settings or how you sign in, or use admin controls. Whatever it reads
           becomes part of your chat with it.
         </p>
         <p>It stays connected until you disconnect it under Settings → Security, or it goes 30 days unused.</p>

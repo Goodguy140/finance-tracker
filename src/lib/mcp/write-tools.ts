@@ -5,6 +5,7 @@ import { parseDismissBody } from "@/lib/api-v1/insights";
 import { parseCloseBody } from "@/lib/api-v1/month-review";
 import { loadAppRecurring } from "@/lib/api-v1/recurring";
 import { createRuleFromApi, ruleRefusal, RULE_CADENCES, storedRuleBody, updateRuleFromApi } from "@/lib/api-v1/recurring-rules";
+import { parseDecisionBody } from "@/lib/api-v1/review-queue";
 import { createTransactionFromApi, getTransactionForApi, updateTransactionFromApi } from "@/lib/api-v1/transactions";
 import { AUDIT_ACTIONS, recordAuditLog } from "@/lib/audit-log";
 import { scheduleBudgetAlertEmails } from "@/lib/budget-alert-dispatch";
@@ -12,6 +13,7 @@ import { dateFromYmd, ymdFromDateUtc } from "@/lib/date-only";
 import { dismissInsight } from "@/lib/insights/dismiss";
 import { defineTool, type McpToolDefinition, type ToolCaller, type ToolOutcome } from "@/lib/mcp/read-tools";
 import { MAX_AMOUNT_CENTS } from "@/lib/money";
+import { decideStagedRow, ReviewDecisionError } from "@/lib/plaid/review-decisions";
 import { prisma } from "@/lib/prisma";
 import { isOccurrenceRace, postRecurringOccurrence, RecurringOccurrenceError, type PostOutcome } from "@/lib/recurring-post";
 import { cancelSubscription, setRecurringRuleEnabled } from "@/lib/recurring-rules";
@@ -25,10 +27,10 @@ import { emitTransactionsCreated } from "@/lib/webhooks";
  * The connector's write tools, for a connection the person allowed to make changes
  * (`finance:write`). Each is one small change to one thing, through the same code the phone
  * app's route for it runs, and each leaves an `mcp_change` row in the audit log. None deletes,
- * changes an entry's amount or account, decides a bank row, or touches settings; recurring rules
- * (the bills, pay and transfers that repeat) can be added, changed and paused, as on the phone.
- * An entry Claude adds waits in Needs review, and editing one does not count as a person looking
- * at it.
+ * changes an entry's amount or account, or touches settings; recurring rules (the bills, pay and
+ * transfers that repeat) can be added, changed and paused, as on the phone. An entry Claude adds,
+ * or books or links from the bank's review queue, waits in Needs review, and editing one does not
+ * count as a person looking at it.
  */
 
 const ok = (data: unknown): ToolOutcome => ({ ok: true, data });
@@ -344,6 +346,47 @@ export const WRITE_TOOLS: McpToolDefinition[] = [
       }
       await audit(caller, "update_recurring_rule", { type: "recurring_transaction", id: ruleId }, { fields: changed, ...(status ? { status } : {}) });
       return ok({ rule: await ruleAsListed(user, ruleId) });
+    },
+  }),
+
+  defineTool({
+    name: "decide_bank_row",
+    title: "Add, link or ignore a bank row",
+    description:
+      "Decides one row from get_review_queue, as the website's queue buttons do. Only decide rows the person asked you to. `add` books it as a new entry, with the row's proposed category unless `categoryId` is given; `countAs` books it as an expense, income or transfer instead of what the sync guessed. `link` joins it to an entry already in the log (`transactionId`, usually the row's `match`), so nothing is counted twice. `ignore` takes it out of the queue for good. An entry you add or link is flagged Needs review so the person can check it. One row per call.",
+    writes: true,
+    // `ignore` cannot be taken back from the website.
+    replaces: true,
+    input: z.object({
+      rowId: id.describe("The row's `id` from get_review_queue."),
+      decision: z.enum(["add", "link", "ignore"]),
+      countAs: z.enum(["expense", "income", "transfer"]).optional().describe("add only: book it as this instead of the row's `type`."),
+      categoryId: id.optional().describe("add only: the category, of the kind it is booked as. Left out, the row's proposal."),
+      transactionId: id.optional().describe("link only: the entry in the log it is."),
+    }),
+    run: async (user, { rowId, ...body }, caller) => {
+      const parsed = parseDecisionBody(defined(body));
+      if (!parsed.ok) return refuse(parsed.error);
+      let transactionId: string | null;
+      try {
+        ({ transactionId } = await decideStagedRow(user.id, rowId, parsed.value));
+      } catch (err) {
+        if (err instanceof ReviewDecisionError) return refuse(err.message);
+        throw err;
+      }
+      // A person looks at what Claude booked, as they would at an entry it added.
+      if (transactionId) await prisma.transaction.updateMany({ where: { id: transactionId, userId: user.id }, data: { needsReview: true } });
+      await audit(
+        caller,
+        "decide_bank_row",
+        transactionId ? { type: "transaction", id: transactionId } : { type: "plaid_staged_transaction", id: rowId },
+        { decision: body.decision, stagedId: rowId },
+      );
+      if (!transactionId) return ok({ decision: body.decision });
+      const transaction = await getTransactionForApi(prisma, user.id, transactionId);
+      if (!transaction) return ok({ decision: body.decision, transactionId });
+      const { attachments: _attachments, ...rest } = transaction;
+      return ok({ decision: body.decision, transaction: rest });
     },
   }),
 ];
