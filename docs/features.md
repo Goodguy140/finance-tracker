@@ -308,7 +308,10 @@ Sections are defined once in `src/lib/settings-sections.ts` (sidebar, home list,
     (flagged Needs review), post or skip a bill, add or change a
     recurring rule (pause, resume, mark a bill cancelled), add or change rules, categories
     (never merged), budgets (never removed) and accounts, record a balance, add to a savings
-    goal, dismiss an insight, close or reopen a month; each audit-logged as `mcp_change`
+    goal, dismiss an insight, close or reopen a month; each audit-logged as `mcp_change`.
+    Ready-made prompts (`src/lib/mcp/prompts.ts`, in Claude's + menu): Monthly check-in, Find
+    subscriptions I could cancel, Go through my bank queue, Plan next month's budget; each says
+    which tools to use and to change nothing until the person agrees
   - **Inactivity lock** (Settings → Security, per user, off by default): after 1 minute to 24 hours
     with no input in any tab, asks "Are you still here?" with a countdown and Stay signed in (15 s
     to 5 min before, or not at all), then signs the browser out and blurs the page behind an in-page

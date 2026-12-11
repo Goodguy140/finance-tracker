@@ -376,6 +376,20 @@ describe("/api/mcp", () => {
     expect(JSON.parse(own.text).transaction.title).toBe("Tim Hortons");
   });
 
+  it("offers the ready-made prompts, filled in with what was asked", async () => {
+    const { token } = await personWithConnection("Tim Hortons");
+    const list = await (await rpc(token, "prompts/list")).json();
+    expect(list.result.prompts.map((p: { name: string }) => p.name).sort()).toEqual(
+      ["find_subscriptions_to_cancel", "monthly_check_in", "plan_next_month", "review_bank_queue"].sort(),
+    );
+    const got = await (await rpc(token, "prompts/get", { name: "monthly_check_in", arguments: { month: "2026-11" } })).json();
+    const text: string = got.result.messages[0].content.text;
+    expect(text).toContain("the month 2026-11");
+    expect(text).toContain('get_reports with report "month" and month 2026-11');
+    const bad = await (await rpc(token, "prompts/get", { name: "monthly_check_in", arguments: { month: "November" } })).json();
+    expect(bad.error).toBeDefined();
+  });
+
   it("hands a bad argument back to the model as a tool error", async () => {
     const { token } = await personWithConnection("Tim Hortons");
     const bad = await callTool(token, "get_budgets", { month: "2026-12", range: "custom" });
@@ -392,6 +406,16 @@ describe("runTool", () => {
     const result = await mcp.runTool(tool, principal, { type: "expense", amountCents: 100, title: "No" });
     expect(result.isError).toBe(true);
     expect(await db.transaction.count({ where: { userId: user.id } })).toBe(1);
+  });
+});
+
+describe("PROMPTS", () => {
+  it("only name tools the server has", async () => {
+    const { PROMPTS } = await import("./prompts");
+    const tools = new Set(mcp.ALL_TOOLS.map((tool) => tool.name));
+    const named = PROMPTS.flatMap((prompt) => prompt.text({}).match(/\b[a-z]+_[a-z_]+\b/g) ?? []);
+    expect(named.length).toBeGreaterThan(10);
+    expect(named.filter((name) => !tools.has(name))).toEqual([]);
   });
 });
 
