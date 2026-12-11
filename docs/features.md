@@ -455,7 +455,8 @@ Sections are defined once in `src/lib/settings-sections.ts` (sidebar, home list,
     (expenses, income and transfers; a post a "Mark as transfer" rule matches is booked as a transfer
     unless it names a category; `Idempotency-Key` makes retries safe, `src/lib/api-v1/idempotency.ts`),
     `GET /api/v1/accounts`, `GET /api/v1/categories`, `GET /api/v1/tags`; search with `?q=`, `?tagId=`,
-  `?needsReview=`): `api-tokens-panel.tsx`, `src/lib/api-token.ts`,
+  `?needsReview=`; or the AI connector for Claude Code, `mcp:read` / `mcp:write`, which shows the
+  `claude mcp add` command with the token in it): `api-tokens-panel.tsx`, `src/lib/api-token.ts`,
     `src/lib/api-v1/*`, `src/app/api/v1/*`
   - Webhooks on the Developer page (endpoints picking events: transaction added, CSV import, budget over,
     bill due, bank sync failed; adding one needs "Confirm it's you"; public https addresses, or the local network

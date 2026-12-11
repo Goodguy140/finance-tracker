@@ -112,7 +112,8 @@ External integrations authenticate with personal access tokens (`Authorization: 
   an `Idempotency-Key` header makes a retry answer with the entry already made, keys kept a week
   in `ApiIdempotencyKey`) and
   `accounts:read` (`GET /api/v1/accounts`, `GET /api/v1/categories`, `GET /api/v1/tags`). Writes are audit-logged
-  per entry (`api_transaction_created`).
+  per entry (`api_transaction_created`). `mcp:read` and `mcp:write` open no `/api/v1` route:
+  they let the token reach the AI connector, `/api/mcp`, for Claude Code (see below).
 - **Expiring** — 30, 90, or 365 days, or never. Default 90.
 - Revocable at any time; revocation takes effect on the next request.
 - Rate limited to 60 requests per minute per token, per endpoint.
@@ -273,10 +274,15 @@ registration.
   account; reconnecting Claude on the web replaces its earlier connection. Connecting and
   disconnecting are audit-logged (`mcp_connected`, `mcp_disconnected`).
 - The connector itself is `/api/mcp` (`src/lib/mcp/server.ts`), outside the session gate like
-  the token endpoint. It takes only an `ftm_` access token in the `Authorization` header: no
-  cookies, personal access tokens or phone tokens, and `/api/v1` refuses `ftm_` tokens in turn.
-  Without a valid one it answers 401 naming its resource metadata
-  (`/.well-known/oauth-protected-resource/api/mcp`, RFC 9728), and 404 while the switch is off.
+  the token endpoint. It takes an `ftm_` access token in the `Authorization` header, or a
+  personal access token (`ft_`) that was given `mcp:read` (the read tools) or `mcp:write` (read
+  and write tools), for Claude Code with a fixed header instead of the Allow page. No cookies or
+  phone tokens, a personal token without either scope gets 403, and `/api/v1` refuses `ftm_`
+  tokens in turn. A personal token's calls are limited and audit-logged like a connection's,
+  under the token's id; a read-only one asking for a write tool is told to make another token
+  rather than sent to the Allow page. Without a valid token it answers 401 naming its resource
+  metadata (`/.well-known/oauth-protected-resource/api/mcp`, RFC 9728), and 404 while the switch
+  is off, for personal tokens too.
 - Its 14 read tools (`src/lib/mcp/read-tools.ts`) see only the token owner's data: each calls
   the loader a `/api/v1` route or website page uses, scoped to that user. They leave out
   receipts and never return Plaid tokens or bank ids. Lists stop at 100 rows and say so.

@@ -98,7 +98,10 @@ test.describe("passkey MFA", () => {
 
     await openSettingsTab(page, "integrations");
     await panel.getByPlaceholder("e.g. Life Dashboard").fill("Dashboard");
+    // A token given the AI connector comes with the command that adds it to Claude Code.
+    await panel.getByRole("checkbox", { name: /Let Claude Code read your finances/ }).check();
     await panel.getByRole("button", { name: "Create token" }).click();
     await expect(panel.getByText(/Token “Dashboard” created/)).toBeVisible();
+    await expect(panel.getByText(/^claude mcp add --transport http finance \S+\/api\/mcp --header "Authorization: Bearer ft_\S+"$/)).toBeVisible();
   });
 });

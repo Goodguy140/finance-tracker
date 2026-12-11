@@ -3,7 +3,9 @@
 import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { AUDIT_ACTIONS, recordAuditLog } from "@/lib/audit-log";
-import { generateApiToken } from "@/lib/api-token";
+import { API_SCOPES, generateApiToken } from "@/lib/api-token";
+import { mcpResourceUrl } from "@/lib/mcp/config";
+import { getMcpConnectorsEnabled } from "@/lib/ops-settings";
 import { prisma } from "@/lib/prisma";
 import { MfaStepUpRequiredError, requireFreshMfa, requireUser, type MfaStepUpCode } from "@/lib/session";
 import { createApiTokenSchema, revokeApiTokenSchema } from "@/lib/validation";
@@ -30,7 +32,14 @@ function expiryDateFromChoice(choice: string): Date | null {
 
 export type CreateApiTokenState =
   | { ok: null }
-  | { ok: true; token: string; name: string; prefix: string }
+  | {
+      ok: true;
+      token: string;
+      name: string;
+      prefix: string;
+      /** For a token given the AI connector: its address, and whether an admin has it switched on. */
+      mcp: { url: string; enabled: boolean } | null;
+    }
   | { ok: false; error: string; code?: MfaStepUpCode };
 
 /**
@@ -95,7 +104,14 @@ export async function createApiTokenAction(
   });
 
   revalidatePath("/settings", "layout");
-  return { ok: true, token: raw, name: parsed.data.name, prefix };
+  const forClaude = parsed.data.scopes.some((scope) => scope === API_SCOPES.mcpRead || scope === API_SCOPES.mcpWrite);
+  return {
+    ok: true,
+    token: raw,
+    name: parsed.data.name,
+    prefix,
+    mcp: forClaude ? { url: mcpResourceUrl(), enabled: await getMcpConnectorsEnabled() } : null,
+  };
 }
 
 export const revokeApiTokenAction = formAction(async (formData: FormData) => {

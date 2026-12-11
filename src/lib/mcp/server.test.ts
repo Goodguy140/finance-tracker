@@ -427,6 +427,46 @@ describe("/api/mcp", () => {
     expect(plain.structuredContent).toBeUndefined();
   });
 
+  it("lets Claude Code in with a personal access token given the connector, and no other token", async () => {
+    const { user } = await personWithConnection("Tim Hortons");
+    const personalToken = async (scopes: string, extra: { revokedAt?: Date } = {}) => {
+      const raw = `ft_${randomBytes(32).toString("base64url")}`;
+      const record = await db.personalAccessToken.create({
+        data: { userId: user.id, name: "Claude Code", tokenHash: createHash("sha256").update(raw).digest("hex"), tokenPrefix: raw.slice(0, 10), scopes, ...extra },
+      });
+      return { raw, record };
+    };
+
+    const reader = await personalToken("mcp:read");
+    const found = JSON.parse((await callTool(reader.raw, "search_transactions", {})).text);
+    expect(found.transactions.map((t: { title: string }) => t.title)).toEqual(["Tim Hortons"]);
+    const init = await (await rpc(reader.raw, "initialize", { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "claude-code", version: "1" } })).json();
+    expect(init.result.instructions).toContain("Settings → Developer");
+    // No Allow page to send it back to: the write tool answers with what to do instead.
+    expect(await callTool(reader.raw, "add_transaction", { type: "expense", amountCents: 999, title: "Should not land" })).toEqual({
+      isError: true,
+      text: "This token can only read. To let Claude make changes, create a token that may also make changes under Settings → Developer.",
+    });
+    expect(await db.transaction.count({ where: { userId: user.id } })).toBe(1);
+
+    const writer = await personalToken("mcp:write");
+    const added = await callTool(writer.raw, "add_transaction", { type: "expense", amountCents: 1250, title: "Lunch", category: "Coffee" });
+    expect(JSON.parse(added.text).transaction).toMatchObject({ title: "Lunch", needsReview: true });
+    const audit = await db.auditLog.findFirstOrThrow({ where: { userId: user.id, action: "mcp_change" } });
+    expect(JSON.parse(audit.metadataJson ?? "{}")).toMatchObject({ tool: "add_transaction", app: `personal access token ${writer.record.tokenPrefix}`, connectionId: writer.record.id });
+    await expect.poll(async () => (await db.personalAccessToken.findUniqueOrThrow({ where: { id: writer.record.id } })).lastUsedAt).not.toBeNull();
+
+    // A token made for scripts is refused here, and a revoked one is unknown.
+    const script = await personalToken("budgets:read,transactions:read,transactions:write,accounts:read");
+    expect((await rpc(script.raw, "tools/list")).status).toBe(403);
+    const revoked = await personalToken("mcp:write", { revokedAt: new Date() });
+    expect((await rpc(revoked.raw, "tools/list")).status).toBe(401);
+    // And the connector scopes open no /api/v1 route.
+    const { authenticateApiToken } = await import("@/lib/api-token");
+    const v1 = new Request(`${ORIGIN}/api/v1/transactions`, { headers: { authorization: `Bearer ${writer.raw}` } });
+    expect((await authenticateApiToken(v1, "transactions:write", db)).status).toBe("forbidden");
+  });
+
   it("hands a bad argument back to the model as a tool error", async () => {
     const { token } = await personWithConnection("Tim Hortons");
     const bad = await callTool(token, "get_budgets", { month: "2026-12", range: "custom" });

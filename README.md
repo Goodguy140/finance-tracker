@@ -93,7 +93,10 @@ through my bank queue, and Plan next month's budget.
 2. Each person adds a custom connector in Claude (Customize → Connectors → Add custom connector)
    with that address, then signs in and allows it on this server's Allow page. In Claude, set
    the write tools to ask before running if you want to approve each change. Claude Code:
-   `claude mcp add --transport http finance <NEXTAUTH_URL>/api/mcp`.
+   `claude mcp add --transport http finance <NEXTAUTH_URL>/api/mcp`, then `/mcp` to sign in. Or,
+   to skip signing in, create a personal access token under **Settings → Developer** with "Let
+   Claude Code read your finances" (or "read and make changes"); the page shows the command
+   with the token in it.
 3. Connections are listed, and can be disconnected, under **Settings → Security → Connected AI apps**.
 
 Claude's servers call from `160.79.104.0/21`. If a firewall or Cloudflare bot protection sits in
