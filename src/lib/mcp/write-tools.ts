@@ -4,7 +4,7 @@ import { claimIdempotencyKey, IDEMPOTENCY_KEY_PATTERN, releaseIdempotencyKey } f
 import { createAccountFromApi, patchAccountFromApi } from "@/lib/api-v1/account-edits";
 import { parseBalanceBody, recordManualBalance } from "@/lib/api-v1/balances";
 import { coverBudgetFromApi, patchBudgetFromApi } from "@/lib/api-v1/budget-edits";
-import { createCategoryFromApi, patchCategoryFromApi } from "@/lib/api-v1/category-edits";
+import { createCategoryFromApi, patchCategoryFromApi, patchTagFromApi } from "@/lib/api-v1/category-edits";
 import { contributeFromApi, createGoalFromApi, updateGoalFromApi } from "@/lib/api-v1/goals";
 import { parseDismissBody } from "@/lib/api-v1/insights";
 import { countTransferFromApi, saveInvestmentFlowFromApi, saveInvestmentValueFromApi, setRoomFromApi } from "@/lib/api-v1/investments";
@@ -14,7 +14,7 @@ import { loadAppRecurring } from "@/lib/api-v1/recurring";
 import { createRuleFromApi, ruleRefusal, RULE_CADENCES, storedRuleBody, updateRuleFromApi } from "@/lib/api-v1/recurring-rules";
 import { parseDecisionBody } from "@/lib/api-v1/review-queue";
 import { patchSafeToSpendSettingsFromApi, serializeSafeToSpendSettings } from "@/lib/api-v1/safe-to-spend";
-import { createTransactionRuleFromApi, loadAppRule, patchTransactionRuleFromApi } from "@/lib/api-v1/transaction-rules";
+import { createTransactionRuleFromApi, loadAppRule, moveTransactionRuleFromApi, patchTransactionRuleFromApi } from "@/lib/api-v1/transaction-rules";
 import {
   createTransactionFromApi,
   deleteTransactionFromApi,
@@ -27,7 +27,7 @@ import { AUDIT_ACTIONS, recordAuditLog } from "@/lib/audit-log";
 import { scheduleBudgetAlertEmails } from "@/lib/budget-alert-dispatch";
 import { dateFromYmd, ymdFromDateUtc } from "@/lib/date-only";
 import { changeEntryType, EntryTypeError } from "@/lib/entry-type";
-import { dismissInsight } from "@/lib/insights/dismiss";
+import { dismissInsight, restoreInsight } from "@/lib/insights/dismiss";
 import { defineTool, type McpToolDefinition, type ToolCaller, type ToolOutcome } from "@/lib/mcp/read-tools";
 import { REGISTERED_ACCOUNT_TYPES } from "@/lib/contribution-room";
 import { MAX_AMOUNT_CENTS } from "@/lib/money";
@@ -628,10 +628,15 @@ export const WRITE_TOOLS: McpToolDefinition[] = [
     name: "dismiss_insight",
     title: "Dismiss an insight",
     description:
-      "Hides one insight by its `key` from get_insights_and_score: `snooze` brings it back in 30 days, `forever` until it is restored from the Insights page.",
+      "Hides one insight by its `key` from get_insights_and_score: `snooze` brings it back in 30 days, `forever` until it is restored. `restore` lists a hidden one (get_insights_and_score's `insights.hidden`) again.",
     writes: true,
-    input: z.object({ key: z.string().trim().min(1).max(300), mode: z.enum(["snooze", "forever"]) }),
+    input: z.object({ key: z.string().trim().min(1).max(300), mode: z.enum(["snooze", "forever", "restore"]) }),
     run: async (user, args, caller) => {
+      if (args.mode === "restore") {
+        await restoreInsight(user.id, args.key);
+        await audit(caller, "dismiss_insight", { type: "insight", id: args.key }, { mode: "restore" });
+        return ok({ ok: true });
+      }
       const parsed = parseDismissBody(args);
       if (!parsed.ok) return refuse(parsed.error);
       await dismissInsight(user, parsed.value.key, parsed.value.mode);
@@ -845,7 +850,7 @@ export const WRITE_TOOLS: McpToolDefinition[] = [
     name: "update_rule",
     title: "Change a rule",
     description:
-      "Changes one rule from get_rules: turn it on or off, or change what it matches or sets. Give only what changes; null clears `type`, `accountId`, `categoryId`, `rename` or `tag`. Settings only the website edits (`alsoOnWebsite`) are kept. Nothing already in the log changes.",
+      "Changes one rule from get_rules: turn it on or off, change what it matches or sets, or move it to `position` in the order the rules run (1 runs first). Give only what changes; null clears `type`, `accountId`, `categoryId`, `rename` or `tag`. Settings only the website edits (`alsoOnWebsite`) are kept. Nothing already in the log changes.",
     writes: true,
     replaces: true,
     input: z.object({
@@ -858,13 +863,28 @@ export const WRITE_TOOLS: McpToolDefinition[] = [
       categoryId: id.nullable().optional(),
       rename: z.string().trim().max(200).nullable().optional(),
       tag: z.string().trim().max(50).nullable().optional(),
+      position: z.number().int().min(1).max(1000).optional().describe("Where it runs in the order, from 1 (first)."),
     }),
-    run: async (user, { ruleId, ...fields }, caller) => {
+    run: async (user, { ruleId, position, ...fields }, caller) => {
       const changes = defined(fields);
-      if (Object.keys(changes).length === 0) return refuse("Name at least one thing to change.");
-      const result = await patchTransactionRuleFromApi(prisma, user.id, ruleId, changes);
-      if (!result.ok) return refuse(result.error);
-      await audit(caller, "update_rule", { type: "transaction_rule", id: ruleId }, { fields: Object.keys(changes) });
+      if (Object.keys(changes).length === 0 && position === undefined) return refuse("Name at least one thing to change.");
+      if (Object.keys(changes).length > 0) {
+        const result = await patchTransactionRuleFromApi(prisma, user.id, ruleId, changes);
+        if (!result.ok) return refuse(result.error);
+      }
+      if (position !== undefined) {
+        const found = await loadAppRule(prisma, user, ruleId, false);
+        if (!found) return refuse("No rule with that id.");
+        // Settings → Rules' arrows, one step at a time, to the place asked (or the end of the list).
+        let at = found.rule.position;
+        while (at !== position) {
+          const moved = await moveTransactionRuleFromApi(prisma, user.id, ruleId, { direction: position < at ? "up" : "down" });
+          if (!moved.ok) return refuse(moved.error);
+          if (moved.position === at) break;
+          at = moved.position;
+        }
+      }
+      await audit(caller, "update_rule", { type: "transaction_rule", id: ruleId }, { fields: [...Object.keys(changes), ...(position !== undefined ? ["position"] : [])] });
       const found = await loadAppRule(prisma, user, ruleId, false);
       return ok({ rule: found?.rule ?? { id: ruleId } });
     },
@@ -909,6 +929,22 @@ export const WRITE_TOOLS: McpToolDefinition[] = [
       if (!result.ok) return refuse(result.error);
       await audit(caller, "update_category", { type: "category", id: categoryId }, { fields: Object.keys(changes) });
       return ok({ ok: true, categoryId });
+    },
+  }),
+
+  defineTool({
+    name: "update_tag",
+    title: "Rename a tag",
+    description:
+      "Renames one tag from list_accounts_and_categories; its entries, rules and saved searches keep it. A name another tag already has is refused: merging two tags is done on the website.",
+    writes: true,
+    replaces: true,
+    input: z.object({ tagId: id, name: z.string().trim().min(1).max(50) }),
+    run: async (user, { tagId, name }, caller) => {
+      const result = await patchTagFromApi(prisma, user.id, tagId, { name }, { allowMerge: false });
+      if (!result.ok) return refuse(result.error);
+      await audit(caller, "update_tag", { type: "tag", id: tagId }, {});
+      return ok({ tagId, name });
     },
   }),
 

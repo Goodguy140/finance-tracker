@@ -292,32 +292,32 @@ registration.
   self-contained page in the host's sandbox that loads nothing from anywhere (its declared
   content policy allows no outside origin), never calls a tool, and puts every name on the page
   as text, never as markup.
-- Its 28 write tools (`src/lib/mcp/write-tools.ts`) need `finance:write`: add one entry (it
-  waits in Needs review), take back an entry it added with `add_transaction` while it still waits
-  in Needs review (kept for the website's 15-minute Undo, which the tool can also run for what it
-  removed), change one entry as the phone does (amount, accounts, dates, category,
-  tags, note, title, split lines, money owed back; an entry in Needs review stays there), count it
-  as an expense, income or transfer, or unpair a transfer, add, link, pair or ignore one bank row
-  from the review queue (what it books, links or pairs is flagged Needs review; ignoring cannot be
+- Its 29 write tools (`src/lib/mcp/write-tools.ts`) need `finance:write`: add one entry (it waits
+  in Needs review), take back an entry it added with `add_transaction` while it still waits in
+  Needs review (kept for the website's 15-minute Undo, which the tool can also run for what it
+  removed), change one entry as the phone does (amount, accounts, dates, category, tags, note,
+  title, split lines, money owed back; an entry in Needs review stays there), count it as an
+  expense, income or transfer, or unpair a transfer, add, link, pair or ignore one bank row from
+  the review queue (what it books, links or pairs is flagged Needs review; ignoring cannot be
   undone, so the tool is marked destructive), take or keep a change the bank made to an entry
-  already in the log (only one waiting in the queue; a taken one is flagged Needs review), post (waiting in Needs review) or skip a bill, add a recurring
-  rule or change one (any of its fields;
-  pause, resume, or mark a bill cancelled with the provider), add or change a categorisation
-  rule, add a category or rename, group or mark one need or want (a rename into another
-  category's name, which would merge them, is refused), set a monthly or yearly budget or
-  rollover (never remove one), cover an overspent budget from others' room, change Safe to
-  spend's bill buffer or zero-based switch, add an account or change its settings (archiving included),
-  record a balance, add or change a savings goal and add to or take from it, mark money owed as
-  paid back, add or change a one-off plan or record one that happened (it waits in Needs review),
-  record an investment contribution, withdrawal, value or year's room, or count a transfer toward
-  room (over the room only when sent again with `overRoom`),
-  dismiss an insight, close or reopen a month. Each
-  runs the phone app's code for the same change and leaves an `mcp_change` audit row naming the
-  tool, app and connection. None merges anything, deletes anything else, applies a rule to past entries, connects or syncs a bank, or touches security,
-  sign-in, webhooks or admin settings. They are listed to
-  read-only connections too: calling one answers 403 `insufficient_scope` naming
-  `finance:read finance:write`, which sends Claude back to the Allow page, and the tool checks
-  the scope again itself.
+  already in the log (only one waiting in the queue; a taken one is flagged Needs review), post
+  (waiting in Needs review) or skip a bill, add a recurring rule or change one (any of its
+  fields; pause, resume, or mark a bill cancelled with the provider), add or change a
+  categorisation rule or move it in the order, rename a tag (into another tag's name, which would
+  merge them, is refused), add a category or rename, group or mark one need or want (a rename
+  into another category's name, which would merge them, is refused), set a monthly or yearly
+  budget or rollover (never remove one), cover an overspent budget from others' room, change Safe
+  to spend's bill buffer or zero-based switch, add an account or change its settings (archiving
+  included), record a balance, add or change a savings goal and add to or take from it, mark
+  money owed as paid back, add or change a one-off plan or record one that happened (it waits in
+  Needs review), record an investment contribution, withdrawal, value or year's room, or count a
+  transfer toward room (over the room only when sent again with `overRoom`), dismiss an insight
+  or bring one back, close or reopen a month. Each runs the phone app's code for the same change
+  and leaves an `mcp_change` audit row naming the tool, app and connection. None merges anything,
+  deletes anything else, applies a rule to past entries, connects or syncs a bank, or touches
+  security, sign-in, webhooks or admin settings. They are listed to read-only connections too:
+  calling one answers 403 `insufficient_scope` naming `finance:read finance:write`, which sends
+  Claude back to the Allow page, and the tool checks the scope again itself.
 - Limited to 120 requests a minute per connection, 60 calls a minute per read tool and 20 per
   write tool, per connection. Free text (titles, payees, notes, the bank's text) is returned as
   data, and the server's instructions tell the model not to follow it or change anything

@@ -299,31 +299,37 @@ Sections are defined once in `src/lib/settings-sections.ts` (sidebar, home list,
     the 2025 and 2026-07-28 protocols, JSON answers; `src/lib/mcp/server.ts`) with resource
     metadata at `/.well-known/oauth-protected-resource`. Read tools (`src/lib/mcp/read-tools.ts`),
     each reusing a `/api/v1` loader: accounts, categories and tags; this month at a glance; search
-    with totals; one transaction; spending by category; budgets; upcoming bills and recurring
-    rules; net worth and an account's register; reports (overview, year end, monthly review);
-    a category's or payee's trend; insights and the score; goals and debt payoff; investments
-    and TFSA/RRSP/FHSA room; money owed to the person; the bank review queue; the categorisation rules. Upcoming bills also lists every
-    open one-off plan. Charts in the chat (`show_chart`, `src/lib/mcp/charts.ts`;
-    an MCP Apps view, `ui://finance-tracker/chart.html` in `src/lib/mcp/chart-view.ts`, drawn by
-    Claude on the web, desktop and phone; other apps get the numbers as text): spending by category,
-    spending against the expected pace, budgets, income and spending by month, net worth or one
-    account's balance, a category's or payee's trend; each with a Table view. Write tools, when the person ticked "Also let it make changes" on the Allow page
-    (`finance:write`; `src/lib/mcp/write-tools.ts`): add an entry (waits in Needs review) and
-    take it back while nobody has reviewed it (`remove_added_entry`, with Undo for 15 minutes),
-    change an entry as the phone does (amount, account, a transfer's other account, dates,
-    category, tags, note, title, split lines, money owed back), count it as an expense, income or
-    transfer or unpair a transfer (`src/lib/entry-type.ts`, which also switches expense and income
-    directly, keeping the way the money moved), add, link, pair as a transfer or ignore one bank
-    row (flagged Needs review), take or keep a change the bank made to an entry in the log, post (with this time's amount, waiting in Needs review) or skip a bill, add or change a
-    recurring rule (pause, resume, mark a bill cancelled), add or change rules, categories
-    (never merged), budgets (never removed; suggested from recent months on request; an overspent
-    one covered from others' room) and accounts, Safe to spend's bill buffer and zero-based
-    switch, record a balance, add or change a
-    savings goal and add to or take from it, mark money owed as paid back, plan a one-off, change
-    it or record it when it happened (waiting in Needs review), record an investment
-    contribution, withdrawal or value, a year's room from CRA, or count a transfer toward room (a
-    contribution over the room only once the person agrees), dismiss an insight, close or
-    reopen a month; each audit-logged as `mcp_change`.
+    with totals; one transaction; spending by category; budgets (with Suggest budgets on request);
+    upcoming bills, recurring rules and every open one-off plan; net worth and an account's
+    register; reports (overview, year end, monthly review); a category's or payee's trend;
+    insights and the score; goals and debt payoff; investments and TFSA/RRSP/FHSA room; money owed
+    to the person; the bank review queue; the categorisation rules (with suggested rules on
+    request). Charts in the chat (`show_chart`, `src/lib/mcp/charts.ts`; an MCP Apps view,
+    `ui://finance-tracker/chart.html` in `src/lib/mcp/chart-view.ts`, drawn by Claude on the web,
+    desktop and phone; other apps get the numbers as text): spending by category, spending against
+    the expected pace, budgets, income and spending by month, net worth or one account's balance,
+    a category's or payee's trend; each with a Table view. Write tools, when the person ticked
+    "Also let it make changes" on the Allow page (`finance:write`; `src/lib/mcp/write-tools.ts`),
+    each through the phone app's code for the same change:
+    - entries: add one (waits in Needs review) and take it back while nobody has reviewed it
+      (`remove_added_entry`, with Undo for 15 minutes); change one as the phone does (amount,
+      account, a transfer's other account, dates, category, tags, note, title, split lines, money
+      owed back); count it as an expense, income or transfer, or unpair a transfer
+      (`src/lib/entry-type.ts`, which also switches expense and income directly, keeping the way
+      the money moved); mark money owed as paid back
+    - bank queue: add, link, pair as a transfer or ignore one row (flagged Needs review); take or
+      keep a change the bank made to an entry in the log
+    - bills and plans: post (with this time's amount, waiting in Needs review) or skip a bill; add
+      or change a recurring rule (pause, resume, mark a bill cancelled); plan a one-off, change it,
+      or record it when it happened (waiting in Needs review)
+    - settings: add or change rules (and their order), categories (never merged), tags (renamed,
+      never merged), budgets (never removed; an overspent one covered from others' room) and
+      accounts; Safe to spend's bill buffer and zero-based switch; record a balance
+    - goals and investments: add or change a savings goal and add to or take from it; record an
+      investment contribution, withdrawal or value, a year's room from CRA, or count a transfer
+      toward room (over the room only once the person agrees)
+    - dismiss an insight or bring one back; close or reopen a month.
+    Each is audit-logged as `mcp_change`.
     Ready-made prompts (`src/lib/mcp/prompts.ts`, in Claude's + menu): Monthly check-in, Find
     subscriptions I could cancel, Go through my bank queue, Plan next month's budget; each says
     which tools to use and to change nothing until the person agrees

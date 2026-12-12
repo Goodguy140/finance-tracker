@@ -28,13 +28,21 @@ async function findOwnedTag(db: PrismaClient, userId: string, tagId: string) {
  * rules (and saved searches) move to that tag, so "Trip" and "trips" can be tidied into one.
  * Returns the tag it was merged into, or null for a plain rename.
  */
-export async function renameTag(db: PrismaClient, userId: string, tagId: string, rawName: string): Promise<{ id: string; name: string } | null> {
+export async function renameTag(
+  db: PrismaClient,
+  userId: string,
+  tagId: string,
+  rawName: string,
+  /** False for an AI app, which renames but never merges two tags. */
+  { allowMerge = true }: { allowMerge?: boolean } = {},
+): Promise<{ id: string; name: string } | null> {
   const tag = await findOwnedTag(db, userId, tagId);
   const name = normalizeTagName(rawName);
   if (!name) throw new TagEditError("Enter a name for the tag.");
   const nameKey = tagNameKey(name);
   return db.$transaction(async (tx) => {
     const other = await tx.tag.findFirst({ where: { userId, nameKey, id: { not: tag.id } }, select: { id: true, name: true } });
+    if (other && !allowMerge) throw new TagEditError(`There is already a tag named ${other.name}. Merging two tags is done on the website.`);
     if (!other) {
       await tx.tag.update({ where: { id: tag.id }, data: { name, nameKey } });
       return null;

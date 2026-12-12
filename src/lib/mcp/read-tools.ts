@@ -14,7 +14,7 @@ import { loadAppOwedToYou } from "@/lib/api-v1/owed";
 import { parseAppPeriod } from "@/lib/api-v1/period";
 import { loadAppPlans } from "@/lib/api-v1/planned";
 import { loadAppRecurring } from "@/lib/api-v1/recurring";
-import { loadAppRules } from "@/lib/api-v1/transaction-rules";
+import { loadAppRules, loadRuleSuggestions } from "@/lib/api-v1/transaction-rules";
 import { reportsPeriodKey, serializeReports } from "@/lib/api-v1/reports";
 import { reviewQueueForApi } from "@/lib/api-v1/review-queue";
 import { serializeSafeToSpendSettings } from "@/lib/api-v1/safe-to-spend";
@@ -400,8 +400,11 @@ export const READ_TOOLS: McpToolDefinition[] = [
     name: "get_rules",
     title: "Rules",
     description:
-      "The person's rules from Settings → Rules, in the order they run: which titles each matches (`match` and `texts`, any one is enough), whether it is on, and what it sets (category, new title, tag). Each setting comes from the first enabled rule that matches and sets it (every match adds its tag). `alsoOnWebsite` names settings only the website edits.",
-    input: z.object({}),
-    run: async (user) => ok(await loadAppRules(prisma, user)),
+      "The person's rules from Settings → Rules, in the order they run (`position`, from 1): which titles each matches (`match` and `texts`, any one is enough), whether it is on, and what it sets (category, new title, tag). Each setting comes from the first enabled rule that matches and sets it (every match adds its tag), so order matters; update_rule's `position` moves one. `alsoOnWebsite` names settings only the website edits. `suggest: true` adds Settings → Rules' suggestions: expense titles the person always files under one category that no rule decides yet, worth a rule.",
+    input: z.object({ suggest: z.boolean().optional().describe("Also return suggested rules learned from past entries.") }),
+    run: async (user, { suggest }) => {
+      const [rules, suggestions] = await Promise.all([loadAppRules(prisma, user), suggest ? loadRuleSuggestions(prisma, user.id) : null]);
+      return ok(suggestions ? { ...rules, suggestions } : rules);
+    },
   }),
 ];
