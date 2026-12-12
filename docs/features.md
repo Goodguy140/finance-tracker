@@ -301,8 +301,8 @@ Sections are defined once in `src/lib/settings-sections.ts` (sidebar, home list,
     each reusing a `/api/v1` loader: accounts, categories and tags; this month at a glance; search
     with totals; one transaction; spending by category; budgets; upcoming bills and recurring
     rules; net worth and an account's register; reports (overview, year end, monthly review);
-    a category's or payee's trend; insights and the score; goals and debt payoff; money owed to
-    the person; the bank review queue; the categorisation rules. Upcoming bills also lists every
+    a category's or payee's trend; insights and the score; goals and debt payoff; investments
+    and TFSA/RRSP/FHSA room; money owed to the person; the bank review queue; the categorisation rules. Upcoming bills also lists every
     open one-off plan. Charts in the chat (`show_chart`, `src/lib/mcp/charts.ts`;
     an MCP Apps view, `ui://finance-tracker/chart.html` in `src/lib/mcp/chart-view.ts`, drawn by
     Claude on the web, desktop and phone; other apps get the numbers as text): spending by category,
@@ -320,7 +320,9 @@ Sections are defined once in `src/lib/settings-sections.ts` (sidebar, home list,
     one covered from others' room) and accounts, Safe to spend's bill buffer and zero-based
     switch, record a balance, add or change a
     savings goal and add to or take from it, mark money owed as paid back, plan a one-off, change
-    it or record it when it happened (waiting in Needs review), dismiss an insight, close or
+    it or record it when it happened (waiting in Needs review), record an investment
+    contribution, withdrawal or value, a year's room from CRA, or count a transfer toward room (a
+    contribution over the room only once the person agrees), dismiss an insight, close or
     reopen a month; each audit-logged as `mcp_change`.
     Ready-made prompts (`src/lib/mcp/prompts.ts`, in Claude's + menu): Monthly check-in, Find
     subscriptions I could cancel, Go through my bank queue, Plan next month's budget; each says

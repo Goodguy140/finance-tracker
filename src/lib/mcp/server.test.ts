@@ -4,6 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { dateFromYmd } from "@/lib/date-only";
+import { currentYmdInTimeZone } from "@/lib/period-month";
 import { copyMigratedDatabase } from "@/test-support/migrated-db";
 
 /**
@@ -127,7 +129,7 @@ describe("/api/mcp", () => {
     const list = await (await rpc(token, "tools/list")).json();
     const tools = list.result.tools as { name: string; annotations: { readOnlyHint?: boolean } }[];
     const writers = tools.filter((tool) => tool.annotations.readOnlyHint !== true).map((tool) => tool.name);
-    expect(tools).toHaveLength(43);
+    expect(tools).toHaveLength(45);
     expect(writers.sort()).toEqual(
       [
         "add_account",
@@ -145,6 +147,7 @@ describe("/api/mcp", () => {
         "dismiss_insight",
         "mark_owed_paid",
         "post_or_skip_bill",
+        "record_investment",
         "record_account_balance",
         "record_plan",
         "remove_added_entry",
@@ -557,8 +560,6 @@ describe("/api/mcp", () => {
 
   it("covers an overspent budget from another's room, suggests budgets, and changes Safe to spend", async () => {
     const { token, user, transaction } = await personWithConnection("Tim Hortons", "finance:read finance:write");
-    const { currentYmdInTimeZone } = await import("@/lib/period-month");
-    const { dateFromYmd } = await import("@/lib/date-only");
     // Spent this month, whenever the test runs.
     await db.transaction.update({ where: { id: transaction.id }, data: { date: dateFromYmd(currentYmdInTimeZone(user.timezone)) } });
     const coffee = transaction.categoryId!;
@@ -582,6 +583,37 @@ describe("/api/mcp", () => {
     expect(JSON.parse((await callTool(token, "set_safe_to_spend", { bufferDays: 7, zeroBased: true })).text)).toEqual({ bufferDays: 7, zeroBased: true });
     await callTool(token, "set_safe_to_spend", { bufferDays: null });
     expect(await db.user.findUniqueOrThrow({ where: { id: user.id } })).toMatchObject({ safeToSpendBufferDays: null, zeroBasedBudgeting: true });
+  });
+
+  it("records TFSA room, contributions only within it unless told, values and a counted transfer", async () => {
+    const { token, user } = await personWithConnection("Tim Hortons", "finance:read finance:write");
+    const today = currentYmdInTimeZone(user.timezone);
+    const year = Number(today.slice(0, 4));
+    const tfsa = await db.account.create({ data: { userId: user.id, name: "TFSA", type: "TFSA" } });
+
+    expect((await callTool(token, "record_investment", { kind: "room", accountType: "TFSA", year, amountCents: 100000 })).isError).toBe(false);
+    expect((await callTool(token, "record_investment", { kind: "room", accountType: "TFSA", year })).text).toBe("room needs `amountCents`.");
+    const over = await callTool(token, "record_investment", { kind: "contribution", accountId: tfsa.id, amountCents: 150000, date: today });
+    expect(over.isError).toBe(true);
+    expect(over.text).toContain("overRoom: true");
+    expect(await db.investmentFlow.count({ where: { userId: user.id } })).toBe(0);
+    await callTool(token, "record_investment", { kind: "contribution", accountId: tfsa.id, amountCents: 60000, date: today, note: "monthly" });
+    await callTool(token, "record_investment", { kind: "value", accountId: tfsa.id, amountCents: 61500, date: today });
+
+    const transfers = await db.category.create({ data: { userId: user.id, name: "Transfers", kind: "TRANSFER" } });
+    const deposit = await db.transaction.create({
+      data: { userId: user.id, categoryId: transfers.id, accountId: tfsa.id, type: "TRANSFER", amountCents: -20000, date: dateFromYmd(today), title: "To TFSA" },
+    });
+    await callTool(token, "record_investment", { kind: "count_transfer", transactionId: deposit.id });
+
+    const investments = JSON.parse((await callTool(token, "get_investments", {})).text);
+    expect(investments.room).toMatchObject([{ accountType: "TFSA", year }]);
+    expect(investments.room[0].entries).toEqual([expect.objectContaining({ year, roomCents: 100000 })]);
+    expect(investments.activity.map((row: { kind: string; amountCents: number }) => [row.kind, row.amountCents]).sort()).toEqual([
+      ["contribution", 20000],
+      ["contribution", 60000],
+      ["value", 61500],
+    ]);
   });
 
   it("will not let a change reach another person's entry", async () => {

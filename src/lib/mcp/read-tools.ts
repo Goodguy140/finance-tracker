@@ -8,6 +8,7 @@ import { serializeCategoryTrend, serializeMerchant } from "@/lib/api-v1/category
 import { serializeDebtPayoff } from "@/lib/api-v1/debt-payoff";
 import { serializeGoals } from "@/lib/api-v1/goals";
 import { loadAppInsights, loadAppScore } from "@/lib/api-v1/insights";
+import { loadAppInvestments } from "@/lib/api-v1/investments";
 import { serializeMonthReview } from "@/lib/api-v1/month-review";
 import { loadAppOwedToYou } from "@/lib/api-v1/owed";
 import { parseAppPeriod } from "@/lib/api-v1/period";
@@ -358,6 +359,15 @@ export const READ_TOOLS: McpToolDefinition[] = [
       const [goals, debts] = await Promise.all([loadSavingsGoals(user), loadDebtPayoff(user, args.monthlyPaymentCents ?? null)]);
       return ok({ goals: serializeGoals(goals), debtPayoff: serializeDebtPayoff(debts) });
     },
+  }),
+
+  define({
+    name: "get_investments",
+    title: "Investments and contribution room",
+    description:
+      "The Investments card: this year's TFSA, RRSP and FHSA room (what is left, what went in, any over-contribution, and the figures entered from CRA), each investment account's value and return this year and over 12 months, and recent contributions, withdrawals and portfolio values, plus transfers into a registered account not yet counted toward room (`kind: transfer`). record_investment adds to it.",
+    input: z.object({}),
+    run: async (user) => ok(await loadAppInvestments(prisma, user)),
   }),
 
   define({

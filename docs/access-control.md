@@ -283,7 +283,7 @@ registration.
   rather than sent to the Allow page. Without a valid token it answers 401 naming its resource
   metadata (`/.well-known/oauth-protected-resource/api/mcp`, RFC 9728), and 404 while the switch
   is off, for personal tokens too.
-- Its 15 read tools (`src/lib/mcp/read-tools.ts`) see only the token owner's data: each calls
+- Its 16 read tools (`src/lib/mcp/read-tools.ts`) see only the token owner's data: each calls
   the loader a `/api/v1` route or website page uses, scoped to that user. They leave out
   receipts and never return Plaid tokens or bank ids. Lists stop at 100 rows and say so.
   Reads are not audit-logged, as the website's and the phone's are not. `show_chart`
@@ -292,7 +292,7 @@ registration.
   self-contained page in the host's sandbox that loads nothing from anywhere (its declared
   content policy allows no outside origin), never calls a tool, and puts every name on the page
   as text, never as markup.
-- Its 27 write tools (`src/lib/mcp/write-tools.ts`) need `finance:write`: add one entry (it
+- Its 28 write tools (`src/lib/mcp/write-tools.ts`) need `finance:write`: add one entry (it
   waits in Needs review), take back an entry it added with `add_transaction` while it still waits
   in Needs review (kept for the website's 15-minute Undo, which the tool can also run for what it
   removed), change one entry as the phone does (amount, accounts, dates, category,
@@ -309,6 +309,8 @@ registration.
   spend's bill buffer or zero-based switch, add an account or change its settings (archiving included),
   record a balance, add or change a savings goal and add to or take from it, mark money owed as
   paid back, add or change a one-off plan or record one that happened (it waits in Needs review),
+  record an investment contribution, withdrawal, value or year's room, or count a transfer toward
+  room (over the room only when sent again with `overRoom`),
   dismiss an insight, close or reopen a month. Each
   runs the phone app's code for the same change and leaves an `mcp_change` audit row naming the
   tool, app and connection. None merges anything, deletes anything else, applies a rule to past entries, connects or syncs a bank, or touches security,
