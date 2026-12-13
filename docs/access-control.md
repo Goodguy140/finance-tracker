@@ -64,8 +64,9 @@ what stops a stolen session cookie from being turned into permanent access.
 **Confirm it's you.** Actions that destroy data or change who can get in also need a recent
 confirmation (`requireRecentIdentity`, `src/lib/recent-identity.ts`): deleting the account,
 clearing or restoring its data, and the admin controls for roles, suspensions, deleting users,
-sign-in providers, password login, public sign-up, Plaid credentials and Apple's push key; making a calendar
-feed link or adding a webhook; and turning the inactivity lock off or making it longer. An account with a
+sign-in providers, password login, public sign-up, Plaid credentials, Apple's push key and AI apps; making a calendar
+feed link or adding a webhook; letting a connected AI app make changes; and turning the inactivity lock off or
+making it longer. An account with a
 passkey or authenticator app confirms with it; one without re-enters its password; an SSO-only account must have
 signed in within the last five minutes. One confirmation covers five minutes.
 
@@ -273,6 +274,23 @@ registration.
   reset, suspension, `reset-mfa.cjs`), and when the admin switch goes off. At most 10 per
   account; reconnecting Claude on the web replaces its earlier connection. Connecting and
   disconnecting are audit-logged (`mcp_connected`, `mcp_disconnected`).
+- The same list offers **Stop changes**, which drops `finance:write` from the connection at once
+  (the scopes are read from the row on every call), and **Allow changes**, which adds it back and,
+  since it gives an app outside the account more, needs "Confirm it's you" as Allow does
+  (`setMcpConnectionChanges` in `src/lib/mcp/manage.ts`, audit `mcp_access_changed`).
+- **From the phone app** (Settings → AI Apps; `/api/v1/app/ai`, device tokens only, so a
+  personal access token gets 403): the same list with Disconnect and the changes switch, Claude
+  Code tokens (personal access tokens with `mcp:read`, plus `mcp:write` when they may make
+  changes) to make and revoke, and for a server admin the AI apps switch. Taking access away
+  asks for nothing more. Allow changes, a new token and the admin switch either way carry a fresh
+  proof in the request, checked by the server before anything changes, as adding a passkey does:
+  Face ID with one of the account's passkeys (a single-use `authenticate` challenge) or a code
+  from its authenticator app (`src/lib/app-identity.ts`; codes share one budget of 10 tries in 15
+  minutes per user). An account with neither does these on the website. A token's value is in
+  the one answer that makes it, never again; the phone revokes only the Claude Code tokens it
+  lists. The audit rows are the website's (`mcp_disconnected`, `mcp_access_changed`,
+  `api_token_created`, `api_token_revoked`, `admin_ops_settings_updated`) with `by: "app"`.
+  `src/lib/api-v1/ai-connections.ts`.
 - The connector itself is `/api/mcp` (`src/lib/mcp/server.ts`), outside the session gate like
   the token endpoint. It takes an `ftm_` access token in the `Authorization` header, or a
   personal access token (`ft_`) that was given `mcp:read` (the read tools) or `mcp:write` (read

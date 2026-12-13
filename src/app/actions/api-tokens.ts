@@ -2,10 +2,10 @@
 
 import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
-import { AUDIT_ACTIONS, recordAuditLog } from "@/lib/audit-log";
-import { API_SCOPES, generateApiToken } from "@/lib/api-token";
+import { API_SCOPES } from "@/lib/api-token";
 import { mcpResourceUrl } from "@/lib/mcp/config";
 import { getMcpConnectorsEnabled } from "@/lib/ops-settings";
+import { createPersonalAccessToken, revokePersonalAccessToken } from "@/lib/personal-access-tokens";
 import { prisma } from "@/lib/prisma";
 import { MfaStepUpRequiredError, requireFreshMfa, requireUser, type MfaStepUpCode } from "@/lib/session";
 import { createApiTokenSchema, revokeApiTokenSchema } from "@/lib/validation";
@@ -13,22 +13,6 @@ import {
   getFormValue,
   formAction,
 } from "./_helpers";
-
-/** Max active (non-revoked) tokens per user — keeps the attack surface small. */
-const MAX_ACTIVE_TOKENS = 20;
-
-/**
- * Tokens used to be created with no `expiresAt` at all, so a value leaked into a shell
- * history or a dashboard config stayed valid forever unless someone remembered to revoke
- * it. `authenticateApiToken` has always honoured the column; only the create path was
- * missing. "never" remains selectable for unattended integrations.
- */
-function expiryDateFromChoice(choice: string): Date | null {
-  if (choice === "never") return null;
-  const days = Number.parseInt(choice, 10);
-  if (!Number.isFinite(days) || days <= 0) return null;
-  return new Date(Date.now() + days * 24 * 60 * 60 * 1000);
-}
 
 export type CreateApiTokenState =
   | { ok: null }
@@ -69,47 +53,22 @@ export async function createApiTokenAction(
     return { ok: false, error: "Enter a name (1–60 characters) for the token and pick what it may do." };
   }
 
-  const activeCount = await prisma.personalAccessToken.count({
-    where: { userId: user.id, revokedAt: null },
-  });
-  if (activeCount >= MAX_ACTIVE_TOKENS) {
-    return { ok: false, error: `Token limit reached (${MAX_ACTIVE_TOKENS}). Revoke an unused token first.` };
-  }
-
-  const { raw, hash, prefix } = generateApiToken();
-  const expiresAt = expiryDateFromChoice(parsed.data.expiresInDays);
-  const created = await prisma.personalAccessToken.create({
-    data: {
-      userId: user.id,
-      name: parsed.data.name,
-      tokenHash: hash,
-      tokenPrefix: prefix,
-      scopes: parsed.data.scopes.join(","),
-      expiresAt,
-    },
-    select: { id: true },
-  });
-
-  await recordAuditLog(prisma, {
+  const created = await createPersonalAccessToken(prisma, {
     userId: user.id,
-    action: AUDIT_ACTIONS.api_token_created,
-    targetType: "personal_access_token",
-    targetId: created.id,
-    metadata: {
-      name: parsed.data.name,
-      scopes: parsed.data.scopes,
-      expiresInDays: parsed.data.expiresInDays,
-    },
+    name: parsed.data.name,
+    scopes: parsed.data.scopes,
+    expiresInDays: parsed.data.expiresInDays,
     headers: await headers(),
   });
+  if (!created.ok) return { ok: false, error: created.error };
 
   revalidatePath("/settings", "layout");
   const forClaude = parsed.data.scopes.some((scope) => scope === API_SCOPES.mcpRead || scope === API_SCOPES.mcpWrite);
   return {
     ok: true,
-    token: raw,
-    name: parsed.data.name,
-    prefix,
+    token: created.raw,
+    name: created.name,
+    prefix: created.prefix,
     mcp: forClaude ? { url: mcpResourceUrl(), enabled: await getMcpConnectorsEnabled() } : null,
   };
 }
@@ -117,26 +76,7 @@ export async function createApiTokenAction(
 export const revokeApiTokenAction = formAction(async (formData: FormData) => {
   const user = await requireUser();
   const parsed = revokeApiTokenSchema.parse({ tokenId: getFormValue(formData, "tokenId") });
-
-  const existing = await prisma.personalAccessToken.findFirst({
-    where: { id: parsed.tokenId, userId: user.id, revokedAt: null },
-    select: { id: true, name: true },
-  });
-  if (!existing) throw new Error("Token not found.");
-
-  await prisma.personalAccessToken.update({
-    where: { id: existing.id },
-    data: { revokedAt: new Date() },
-  });
-
-  await recordAuditLog(prisma, {
-    userId: user.id,
-    action: AUDIT_ACTIONS.api_token_revoked,
-    targetType: "personal_access_token",
-    targetId: existing.id,
-    metadata: { name: existing.name },
-    headers: await headers(),
-  });
-
+  const revoked = await revokePersonalAccessToken(prisma, { userId: user.id, tokenId: parsed.tokenId, headers: await headers() });
+  if (!revoked) throw new Error("Token not found.");
   revalidatePath("/settings", "layout");
 });

@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { AUDIT_ACTIONS, recordAuditLog } from "@/lib/audit-log";
 import { createDatabaseBackup } from "@/lib/database-backups";
-import { endAllMcpConnections } from "@/lib/mcp/oauth";
+import { setMcpConnectorsSwitch } from "@/lib/mcp/manage";
 import {
   OPS_SETTING_KEYS,
   getOpsSettingsStatus,
@@ -91,11 +91,13 @@ export const updateOperationsSettingsAction = formAction(async (formData: FormDa
  * it off ends every connection, so switching it back on later revives none of them.
  */
 export const updateMcpConnectorsAction = formAction(async (formData: FormData) => {
-  await requireAdmin();
+  const user = await requireAdmin();
   await requireRecentIdentity();
   const on = getFormValue(formData, "mcpConnectors") === "true";
-  await saveOpsSettings([{ name: "mcpConnectors", value: on ? "true" : "false" }], "integrations");
-  if (!(await getOpsSettingsStatus()).mcpConnectors.value) await endAllMcpConnections();
+  // Shared with the phone app's switch (`/api/v1/app/ai/server`), so both leave the same audit row.
+  const result = await setMcpConnectorsSwitch(prisma, { userId: user.id, on, by: "settings", headers: await headers() });
+  if (!result.ok) throw new Error(result.error);
+  revalidatePath("/settings/admin", "layout");
 });
 
 export const updatePlaidSyncIntervalAction = formAction(async (formData: FormData) => {

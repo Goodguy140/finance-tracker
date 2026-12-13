@@ -43,3 +43,24 @@ export async function confirmWithFaceId(session: StoredSession): Promise<Confirm
   }
   return { status: 'confirmed', stepUp: { challengeId: options.challengeId, response: authenticationResponse(signed.assertion) } };
 }
+
+export type Proof = { stepUp: Confirmed['stepUp'] } | { code: string };
+
+/**
+ * The proof a request that gives access carries (an AI app allowed to make changes, a Claude Code
+ * token, the server's AI apps switch): Face ID, or a code from the authenticator app that
+ * `askCode` asks the person for. Null code means they cancelled.
+ */
+export async function proveItsYou(
+  session: StoredSession,
+  method: 'face-id' | 'code',
+  askCode: () => Promise<string | null>,
+): Promise<{ status: 'proved'; proof: Proof } | { status: 'cancelled' } | { status: 'failed'; error: string }> {
+  if (method === 'code') {
+    const code = await askCode();
+    return code === null ? { status: 'cancelled' } : { status: 'proved', proof: { code } };
+  }
+  const confirmed = await confirmWithFaceId(session);
+  if (confirmed.status !== 'confirmed') return confirmed;
+  return { status: 'proved', proof: { stepUp: confirmed.stepUp } };
+}

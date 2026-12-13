@@ -13,6 +13,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { useAppLock } from '@/session/app-lock';
 import { useSession } from '@/session/session-provider';
 import { useOutbox } from '@/state/outbox';
+import { canManageAiApps } from '@/utils/ai-apps';
 import { canSetAlertTiming } from '@/utils/alert-timing';
 import { RELOCK_AFTER_MS } from '@/utils/app-lock';
 import { canEditGoals } from '@/utils/goals';
@@ -123,6 +124,12 @@ export function Settings() {
         <AlertsSection onTiming={canSetAlertTiming(me.data) ? () => router.push('/settings/alert-timing') : undefined} />
 
         <LockSection passkeys={hasPasskeys(me.data)} />
+
+        {canManageAiApps(me.data) ? (
+          <Section list footer="Claude and other AI apps connected to your finances: what each may do, and Claude Code tokens.">
+            <ListRow label="AI Apps" onPress={() => router.push('/settings/ai-apps')} />
+          </Section>
+        ) : null}
 
         <AboutSection />
 

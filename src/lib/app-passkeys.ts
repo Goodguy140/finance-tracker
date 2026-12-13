@@ -1,11 +1,19 @@
 import type { PrismaClient, User } from "@prisma/client";
-import type { AuthenticationResponseJSON, PublicKeyCredentialCreationOptionsJSON, RegistrationResponseJSON } from "@simplewebauthn/server";
+import type { PublicKeyCredentialCreationOptionsJSON, RegistrationResponseJSON } from "@simplewebauthn/server";
 import { appleAppId } from "@/lib/apple-app-site";
+import {
+  confirmAppIdentity,
+  factorsOf,
+  proofNeeded,
+  readProof,
+  type AppIdentityDeps,
+  type AppIdentityFailure,
+  type AppProof,
+  type AppProofKind,
+} from "@/lib/app-identity";
 import { AUDIT_ACTIONS, recordAuditLog } from "@/lib/audit-log";
-import { clearRateLimit, enforceSlidingWindowRateLimit, RateLimitExceededError } from "@/lib/rate-limit";
-import { verifyTotpForUser } from "@/lib/totp-credentials";
 import { passkeyNameSchema } from "@/lib/validation";
-import { createRegistrationOptions, MfaVerificationError, verifyAuthentication, verifyRegistration } from "@/lib/webauthn";
+import { createRegistrationOptions, MfaVerificationError, verifyRegistration } from "@/lib/webauthn";
 
 /**
  * Adding a passkey from the phone app, as Settings → Security does on the website.
@@ -21,27 +29,15 @@ import { createRegistrationOptions, MfaVerificationError, verifyAuthentication, 
  * on the website, and syncs to the person's other Apple devices.
  */
 
-export type AppPasskeyProofKind = "face-id" | "code";
-
-/** What the phone asks for before it can add one; null when the first is added on the website. */
-export function proofNeeded(factors: { passkeys: number; totp: boolean }): AppPasskeyProofKind | null {
-  if (factors.passkeys > 0) return "face-id";
-  if (factors.totp) return "code";
-  return null;
-}
+export type AppPasskeyProofKind = AppProofKind;
+export type AppPasskeyProof = AppProof;
+export type AppPasskeyDeps = AppIdentityDeps;
+export { proofNeeded, readProof };
 
 const FIRST_ON_WEBSITE =
   "Add your first passkey on the website, in Settings → Security. It asks for your password there, which this app never sees.";
-const TOTP_MAX_PER_USER = 10;
-const TOTP_WINDOW_MS = 15 * 60 * 1000;
 
-async function factorsOf(db: PrismaClient, userId: string) {
-  const [passkeys, totp] = await Promise.all([
-    db.webAuthnCredential.count({ where: { userId } }),
-    db.totpCredential.count({ where: { userId } }),
-  ]);
-  return { passkeys, totp: totp > 0 };
-}
+type Failure = AppIdentityFailure;
 
 /** `GET /api/v1/app/passkeys`: the account's passkeys, newest first, and what adding one asks for. */
 export async function loadAppPasskeys(db: PrismaClient, userId: string) {
@@ -69,41 +65,6 @@ export async function loadAppPasskeys(db: PrismaClient, userId: string) {
   };
 }
 
-export type AppPasskeyProof = {
-  stepUp?: { challengeId: string; response: AuthenticationResponseJSON };
-  code?: string;
-};
-
-type Failure = { ok: false; status: 400 | 401 | 403 | 429; error: string };
-
-export type AppPasskeyDeps = {
-  db: PrismaClient;
-  /** The passkey check; resolves when the assertion is this user's, fresh and verified. */
-  verifyStepUp?: (userId: string, stepUp: NonNullable<AppPasskeyProof["stepUp"]>) => Promise<boolean>;
-  verifyCode?: (userId: string, code: string) => Promise<boolean>;
-};
-
-async function defaultVerifyStepUp(userId: string, stepUp: NonNullable<AppPasskeyProof["stepUp"]>): Promise<boolean> {
-  try {
-    await verifyAuthentication({ ...stepUp, purpose: "authenticate", expectedUserId: userId });
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-/** Reads `{ stepUp?, code? }` from a request body; anything else is no proof at all. */
-export function readProof(body: unknown): AppPasskeyProof {
-  const fields = (body && typeof body === "object" ? body : {}) as Record<string, unknown>;
-  const proof: AppPasskeyProof = {};
-  const stepUp = fields.stepUp as Record<string, unknown> | undefined;
-  if (stepUp && typeof stepUp === "object" && typeof stepUp.challengeId === "string" && stepUp.response && typeof stepUp.response === "object") {
-    proof.stepUp = { challengeId: stepUp.challengeId, response: stepUp.response as AuthenticationResponseJSON };
-  }
-  if (typeof fields.code === "string") proof.code = fields.code.replace(/\s/g, "");
-  return proof;
-}
-
 /**
  * Step 1: checks the proof the account calls for, then hands out a single-use registration
  * challenge for this user, as the website's `beginPasskeyRegistrationAction` does.
@@ -113,32 +74,9 @@ export async function startAppPasskey(
   user: Pick<User, "id" | "email" | "displayName">,
   proof: AppPasskeyProof,
 ): Promise<{ ok: true; challengeId: string; options: PublicKeyCredentialCreationOptionsJSON } | Failure> {
-  const factors = await factorsOf(deps.db, user.id);
-  const needed = proofNeeded(factors);
-  if (needed === null) return { ok: false, status: 403, error: FIRST_ON_WEBSITE };
-
   // Either factor the account has will do, as on the website; the phone asks for Face ID first.
-  if (proof.stepUp && factors.passkeys > 0) {
-    const confirmed = await (deps.verifyStepUp ?? defaultVerifyStepUp)(user.id, proof.stepUp);
-    if (!confirmed) return { ok: false, status: 401, error: "Face ID did not confirm it was you. Try again." };
-  } else if (proof.code && factors.totp) {
-    const key = `app-passkey-code:${user.id}`;
-    try {
-      await enforceSlidingWindowRateLimit(key, TOTP_MAX_PER_USER, TOTP_WINDOW_MS, "Too many attempts. Try again later.");
-    } catch (err) {
-      if (err instanceof RateLimitExceededError) return { ok: false, status: 429, error: err.message };
-      throw err;
-    }
-    const verified = await (deps.verifyCode ?? ((id, code) => verifyTotpForUser(id, code)))(user.id, proof.code);
-    if (!verified) return { ok: false, status: 401, error: "That code didn't match. Check your authenticator app and try again." };
-    await clearRateLimit(key);
-  } else {
-    return {
-      ok: false,
-      status: 400,
-      error: needed === "face-id" ? "Confirm it's you with Face ID first." : "Enter the code from your authenticator app.",
-    };
-  }
+  const confirmed = await confirmAppIdentity(deps, user.id, proof, FIRST_ON_WEBSITE);
+  if (!confirmed.ok) return confirmed;
 
   const { challengeId, options } = await createRegistrationOptions(user);
   return { ok: true, challengeId, options };
