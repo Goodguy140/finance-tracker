@@ -7,6 +7,7 @@ import { createApiTokenAction, type CreateApiTokenState } from "@/app/actions/ap
 import { revokeApiTokenAction } from "@/app/actions";
 import { inputClass, primaryBtnClass, secondaryBtnClass } from "@/components/forms/shared";
 import { useStepUp } from "@/components/mfa/second-factor";
+import { claudeCodeCommand } from "@/lib/mcp/claude-code-command";
 import type { MfaFactors } from "@/lib/recent-identity";
 
 export type ApiTokenRow = {
@@ -65,7 +66,7 @@ function CopyButton({ value }: { value: string }) {
 
 /** How to add a token given the AI connector to Claude Code, with the token already in it. */
 function ClaudeCodeCommand({ url, token, enabled }: { url: string; token: string; enabled: boolean }) {
-  const command = `claude mcp add --transport http finance ${url} --header "Authorization: Bearer ${token}"`;
+  const command = claudeCodeCommand(url, token);
   return (
     <div className="space-y-2">
       <p className="text-sm text-emerald-100">To use it in Claude Code, run:</p>

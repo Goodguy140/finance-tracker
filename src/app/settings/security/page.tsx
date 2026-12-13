@@ -7,6 +7,7 @@ import { SettingsCard, SettingsPage } from "@/components/settings/ui";
 import { APP_DEVICE_IDLE_DAYS, listAppDevices } from "@/lib/app-devices";
 import { MFA_STEP_UP_MAX_AGE_MS } from "@/lib/auth-constants";
 import { MCP_CONNECTION_IDLE_DAYS } from "@/lib/mcp/config";
+import { mcpAccessLabel, mcpReturnsTo } from "@/lib/mcp/manage";
 import { listMcpConnections, mcpScopesIncludeWrite } from "@/lib/mcp/oauth";
 import { getMcpConnectorsEnabled } from "@/lib/ops-settings";
 import { getAuthentikProvider, getGoogleProvider } from "@/lib/oauth-provider-config";
@@ -16,16 +17,6 @@ import { requireLoadedUser } from "@/lib/session";
 export const dynamic = "force-dynamic";
 
 type SearchParams = Promise<{ linked?: string | string[] }>;
-
-/** The host a connection's sign-in returned to, or "this computer" for Claude Code's loopback address. */
-function returnsTo(redirectUri: string): string {
-  try {
-    const url = new URL(redirectUri);
-    return url.protocol === "http:" ? "a program on that computer" : url.host;
-  } catch {
-    return "unknown";
-  }
-}
 
 export default async function SecuritySettingsPage({ searchParams }: { searchParams: SearchParams }) {
   const { user, mfa, inactivityLock } = await requireLoadedUser();
@@ -109,8 +100,9 @@ export default async function SecuritySettingsPage({ searchParams }: { searchPar
               id: c.id,
               host: c.clientHost,
               name: c.clientName,
-              access: mcpScopesIncludeWrite(c.scopes.split(" ")) ? "Read and change" : "Read only",
-              returnsTo: returnsTo(c.redirectUri),
+              access: mcpAccessLabel(c.scopes),
+              canChange: mcpScopesIncludeWrite(c.scopes.split(" ")),
+              returnsTo: mcpReturnsTo(c.redirectUri),
               createdAt: c.createdAt.toISOString(),
               lastUsedAt: c.lastUsedAt ? c.lastUsedAt.toISOString() : null,
             }))}

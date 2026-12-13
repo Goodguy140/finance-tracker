@@ -11,8 +11,8 @@ const CLAUDE_CALLBACK = "https://claude.ai/api/mcp/auth_callback";
 /**
  * Claude connecting, played by the browser and the request fixture: the person allows Claude
  * on /oauth/authorize and ticks "Also let it make changes", Claude trades the code for tokens,
- * reads and adds an entry at /api/mcp, the entry waits in Needs review, and the connection ends
- * when the person disconnects it under Settings → Security.
+ * reads and adds an entry at /api/mcp, the entry waits in Needs review, Settings → Security
+ * stops and allows its changes, and the connection ends when the person disconnects it there.
  *
  * `ops.mcpConnectors` is a global row: upserted to on, never deleted or turned off, so no
  * other spec can see it flip. The off state is covered by unit tests.
@@ -107,6 +107,16 @@ test("Claude connects through the Allow page, reads and adds with its token, and
   await page.goto("/settings/security");
   const card = page.getByRole("region", { name: "Connected AI apps" });
   await expect(card.getByText("Claude", { exact: false }).first()).toBeVisible();
+
+  // Stop changes: the same access token can only read from its next call, and the write tool
+  // sends Claude back to the Allow page. Allow changes again: just signed in, so no prompt.
+  await card.getByRole("button", { name: /^Stop changes from / }).click();
+  await expect(card.getByRole("button", { name: /^Allow changes from / })).toBeVisible();
+  expect((await call(tokens.access_token, "add_transaction", { type: "expense", amountCents: 100, title: `${title} 2` })).status()).toBe(403);
+  expect((await call(tokens.access_token)).status()).toBe(200);
+  await card.getByRole("button", { name: /^Allow changes from / }).click();
+  await expect(card.getByRole("button", { name: /^Stop changes from / })).toBeVisible();
+
   await card.getByRole("button", { name: /^Disconnect / }).click();
   await expect(card.getByText(/No AI apps are connected/)).toBeVisible();
   expect((await call(tokens.access_token)).status()).toBe(401);

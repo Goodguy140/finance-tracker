@@ -289,7 +289,9 @@ Sections are defined once in `src/lib/settings-sections.ts` (sidebar, home list,
   - **Connected AI apps** (Settings → Security; shown once an admin turns AI apps on): apps such
     as Claude that the person let read their finances (and make changes, where it says "Read and
     change"), with where each returns, when it connected
-    and was last used, and Disconnect (`settings/connected-ai-apps.tsx`, `actions/mcp-connections.ts`).
+    and was last used, **Stop changes** / **Allow changes** (the latter behind Confirm it's you; it
+    takes effect at the app's next call) and Disconnect (`settings/connected-ai-apps.tsx`,
+    `actions/mcp-connections.ts`, `src/lib/mcp/manage.ts`, shared with the iPhone app).
     They connect at `/oauth/authorize`, a signed-in Allow page that names the app and what it can
     and can't see and needs Confirm it's you (`mcp-authorize-consent.tsx`). Behind it the server is
     its own OAuth issuer: `/.well-known/oauth-authorization-server`, `POST /api/oauth/token`, apps
@@ -473,8 +475,8 @@ Sections are defined once in `src/lib/settings-sections.ts` (sidebar, home list,
     unless it names a category; `Idempotency-Key` makes retries safe, `src/lib/api-v1/idempotency.ts`),
     `GET /api/v1/accounts`, `GET /api/v1/categories`, `GET /api/v1/tags`; search with `?q=`, `?tagId=`,
   `?needsReview=`; or the AI connector for Claude Code, `mcp:read` / `mcp:write`, which shows the
-  `claude mcp add` command with the token in it): `api-tokens-panel.tsx`, `src/lib/api-token.ts`,
-    `src/lib/api-v1/*`, `src/app/api/v1/*`
+  `claude mcp add` command with the token in it; the iPhone app makes and revokes these too): `api-tokens-panel.tsx`,
+    `src/lib/api-token.ts`, `src/lib/personal-access-tokens.ts`, `src/lib/api-v1/*`, `src/app/api/v1/*`
   - Webhooks on the Developer page (endpoints picking events: transaction added, CSV import, budget over,
     bill due, bank sync failed; adding one needs "Confirm it's you"; public https addresses, or the local network
     for server admins only, checked again at each send (`src/lib/webhook-address.ts`); `transaction.created`
@@ -498,8 +500,9 @@ Nav `src/components/admin/admin-nav.tsx`; actions `actions/admin*.ts`.
   Send a test to my iPhones, Remove key): `AdminApnsForm`, `src/lib/apns-settings.ts`,
   `actions/admin.ts`
   AI apps (off by default; on/off behind Confirm it's you, the connector address to paste into
-  Claude, how many connections exist; off ends them all): `AdminMcpConnectorsForm`,
-  `updateMcpConnectorsAction` in `actions/admin-ops.ts`, `ops.mcpConnectors` in `src/lib/ops-settings.ts`
+  Claude, how many connections exist; off ends them all; also on the iPhone app's AI Apps screen):
+  `AdminMcpConnectorsForm`, `updateMcpConnectorsAction` in `actions/admin-ops.ts`, `setMcpConnectorsSwitch`
+  in `src/lib/mcp/manage.ts`, `ops.mcpConnectors` in `src/lib/ops-settings.ts`
 - Operations (sync interval, auto-post recurring, audit retention):
   `src/components/admin/admin-ops-forms.tsx`, `src/lib/ops-settings.ts`
 - **Automatic database backups** (Operations; on by default): once a day, from the backup hour in
@@ -962,6 +965,22 @@ build).
   each launch, since Apple can change its token; signing out ends its alerts.
   `GET`/`PUT /api/v1/app/device/push`. `src/screens/settings/alerts.tsx`,
   `src/notifications/alerts.ts`, `src/utils/alerts.ts`
+- AI Apps (Settings → AI Apps ›, on servers that list `ai-connections` in `/api/v1/me`): the
+  website's Connected AI apps, Claude Code tokens and, for a server admin, Integrations → AI apps.
+  Each connected app (Claude, Claude Code) with what it may do, where it returns, when it connected
+  and was last used, an **Allow Changes** switch and **Disconnect** (asks first); **Share Connector
+  Address** for pasting into Claude. Claude Code tokens (personal access tokens with `mcp:read`,
+  and `mcp:write` when they may make changes) with **Revoke Token** (asks first) and **New Token…**
+  (name, can make changes, expires in 30 days / 90 days / 1 year / never), whose value and `claude
+  mcp add` command are shown once, with Share to copy them. A server admin also gets the **AI
+  Apps** switch for the whole server (turning it off warns that every connection ends). Allowing
+  changes, a new token and the admin switch ask Face ID (a passkey, on the home server) or else a
+  code from the authenticator app in an iOS dialog; an account with neither is sent to the
+  website. Other API tokens stay on the website. `GET /api/v1/app/ai`, `PATCH`/`DELETE
+  /api/v1/app/ai/connections/:id`, `POST /api/v1/app/ai/tokens`, `DELETE /api/v1/app/ai/tokens/:id`,
+  `PUT /api/v1/app/ai/server` (`src/lib/api-v1/ai-connections.ts`, proof checked by
+  `src/lib/app-identity.ts`, shared with adding a passkey). `src/screens/settings/ai-apps.tsx`,
+  `src/utils/ai-apps.ts`, `proveItsYou` in `src/session/step-up.ts`
 - Safe to spend's bill buffer (Settings → Bill buffer ›, also **Set a bill buffer ›** under Home's
   How this is worked out; on servers that list `safe-to-spend-buffer` in `/api/v1/me`): the same
   days-ahead value as the website card's Bill buffer, saved on leaving the field (empty for none),

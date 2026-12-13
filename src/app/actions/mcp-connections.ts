@@ -2,9 +2,9 @@
 
 import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
-import { AUDIT_ACTIONS, recordAuditLog } from "@/lib/audit-log";
 import { MCP_AUTHORIZE_FIELDS, resolveMcpAuthorizeRequest } from "@/lib/mcp/authorize";
-import { createMcpAuthCode, disconnectMcpConnection, grantedMcpScopes, mcpRedirectUrl } from "@/lib/mcp/oauth";
+import { endMcpConnection, setMcpConnectionChanges } from "@/lib/mcp/manage";
+import { createMcpAuthCode, grantedMcpScopes, mcpRedirectUrl } from "@/lib/mcp/oauth";
 import { prisma } from "@/lib/prisma";
 import { requireRecentIdentity } from "@/lib/recent-identity";
 import { requireUser } from "@/lib/session";
@@ -45,15 +45,31 @@ export const approveMcpConnectionAction = formActionWithResult(
 /** Settings → Security → Connected AI apps: ends one connection. No step-up: it only takes access away. */
 export const disconnectMcpConnectionAction = formAction(async (formData: FormData) => {
   const user = await requireUser();
-  const connection = await disconnectMcpConnection({ userId: user.id, connectionId: getFormValue(formData, "connectionId") });
-  if (!connection) throw new Error("That app is already disconnected.");
-  await recordAuditLog(prisma, {
+  const connection = await endMcpConnection(prisma, {
     userId: user.id,
-    action: AUDIT_ACTIONS.mcp_disconnected,
-    targetType: "mcp_connection",
-    targetId: connection.id,
-    metadata: { app: connection.clientHost, name: connection.clientName, by: "settings" },
+    connectionId: getFormValue(formData, "connectionId"),
+    by: "settings",
     headers: await headers(),
   });
+  if (!connection) throw new Error("That app is already disconnected.");
+  revalidatePath("/settings/security");
+});
+
+/**
+ * Settings → Security → Connected AI apps: Stop changes, or Allow changes. Stopping only takes
+ * access away; allowing gives an app outside the account more, so it needs a recent "confirm
+ * it's you", as the Allow page does.
+ */
+export const setMcpConnectionChangesAction = formAction(async (formData: FormData) => {
+  const allow = getFormValue(formData, "allowChanges") === "1";
+  const user = allow ? (await requireRecentIdentity()).user : await requireUser();
+  const connection = await setMcpConnectionChanges(prisma, {
+    userId: user.id,
+    connectionId: getFormValue(formData, "connectionId"),
+    allow,
+    by: "settings",
+    headers: await headers(),
+  });
+  if (!connection) throw new Error("That app is no longer connected.");
   revalidatePath("/settings/security");
 });

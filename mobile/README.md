@@ -9,8 +9,9 @@ by category, budgets and what is due; post or skip recurring bills and pay; see 
 net worth and each account's register; browse, search, add (with no connection too) and edit
 transactions with receipts; share a receipt or a bank statement (CSV, OFX or QFX) to it from Photos, Mail or Files; say "Log an expense
 in Finances" to Siri; put safe to spend and the week's bills on the Home Screen; review what your
-banks sent (the Review tab); connect and fix banks (Settings → Bank connections); and get bill,
-charge and budget alerts (Settings → Alerts).
+banks sent (the Review tab); connect and fix banks (Settings → Bank connections); get bill,
+charge and budget alerts (Settings → Alerts); and manage Claude and other AI apps connected to your
+finances, with Claude Code tokens (Settings → AI Apps).
 `docs/features.md` in the repository root lists it screen by screen.
 
 ## How sign-in works
