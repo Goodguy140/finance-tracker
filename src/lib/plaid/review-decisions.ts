@@ -86,8 +86,11 @@ const DECIDABLE_SELECT = {
 export type StagedDecision =
   | { decision: "ignore" }
   | { decision: "link"; transactionId: string }
-  /** `countAs` books it as something other than the sync guessed; `categoryId` overrides the proposal's. */
-  | { decision: "add"; countAs?: TransactionType | null; categoryId?: string | null };
+  /**
+   * `countAs` books it as something other than the sync guessed; `categoryId` overrides the
+   * proposal's, and for a transfer `transferAccountId` names its other account instead of a rule.
+   */
+  | { decision: "add"; countAs?: TransactionType | null; categoryId?: string | null; transferAccountId?: string | null };
 
 /**
  * Commits one reviewed row: link it to a transaction the user already entered, add it as a new
@@ -133,8 +136,16 @@ export async function decideStagedRow(
     if (!resolvedCategoryId) throw new ReviewDecisionError("Choose a category for this transaction.");
     await assertOwnsCategory(userId, resolvedCategoryId, type);
     if (staged.suggestedAccountId) await assertOwnsAccount(userId, staged.suggestedAccountId);
+    const otherAccountId = decision.transferAccountId;
+    if (otherAccountId) {
+      if (type !== TransactionType.TRANSFER) throw new ReviewDecisionError("Only a row booked as a transfer has another account.");
+      if (otherAccountId === staged.suggestedAccountId) throw new ReviewDecisionError("A transfer needs two different accounts.");
+      const open = await prisma.account.count({ where: { id: otherAccountId, userId, archived: false } });
+      if (!open) throw new ReviewDecisionError("Selected account was not found or is archived.");
+    }
     // A rule's split is written only while the row keeps the category the split gave it.
-    const kept = resolvedCategoryId === proposal.categoryId ? proposal : { ...proposal, split: null };
+    const chosen = otherAccountId ? { ...proposal, transferAccountId: otherAccountId } : proposal;
+    const kept = resolvedCategoryId === proposal.categoryId ? chosen : { ...chosen, split: null };
     transactionId = await prisma.$transaction(async (tx) =>
       orRefuse(await addStagedRow(tx, { userId, staged, categoryId: resolvedCategoryId, proposal: kept, type })),
     );
