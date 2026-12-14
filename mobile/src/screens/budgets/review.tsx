@@ -1,7 +1,7 @@
 import { useRouter } from 'expo-router';
 import { Stack } from 'expo-router/stack';
 import { useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 
 import { ApiError } from '@/api/client';
 import { useApiMutation } from '@/api/mutations';
@@ -9,6 +9,7 @@ import { errorText, useApiQuery } from '@/api/query';
 import type { MonthReview } from '@/api/types';
 import { FormButton } from '@/components/form';
 import { LoadState } from '@/components/load-state';
+import { ScreenScrollView } from '@/components/screen-scroll';
 import { Section } from '@/components/section';
 import { Spacing } from '@/constants/theme';
 import { usePullToRefresh } from '@/hooks/use-pull-to-refresh';
@@ -34,8 +35,7 @@ export function MonthReviewScreen({ initialMonth }: { initialMonth: string | nul
 
   return (
     <>
-      <ScrollView
-        contentInsetAdjustmentBehavior="automatic"
+      <ScreenScrollView
         style={{ backgroundColor: theme.background }}
         contentContainerStyle={styles.content}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}>
@@ -50,7 +50,7 @@ export function MonthReviewScreen({ initialMonth }: { initialMonth: string | nul
           }
         />
         {review ? <Review review={review} /> : null}
-      </ScrollView>
+      </ScreenScrollView>
       <Stack.Title>{shown ? `${formatPeriodMonth(shown)} review` : 'Monthly review'}</Stack.Title>
       <Stack.Toolbar placement="right">
         <Stack.Toolbar.Button icon="chevron.left" accessibilityLabel="Month before" disabled={!review} onPress={() => step(-1)} />

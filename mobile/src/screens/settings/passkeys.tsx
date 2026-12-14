@@ -1,11 +1,12 @@
 import * as Device from 'expo-device';
 import { Stack } from 'expo-router/stack';
 import { useState } from 'react';
-import { RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { RefreshControl, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { errorText, useApiQuery } from '@/api/query';
 import { FormButton, FormField, formStyles } from '@/components/form';
 import { LoadState } from '@/components/load-state';
+import { ScreenScrollView } from '@/components/screen-scroll';
 import { Section } from '@/components/section';
 import { Spacing } from '@/constants/theme';
 import { usePullToRefresh } from '@/hooks/use-pull-to-refresh';
@@ -67,8 +68,7 @@ export function PasskeysScreen() {
 
   return (
     <>
-      <ScrollView
-        contentInsetAdjustmentBehavior="automatic"
+      <ScreenScrollView
         keyboardShouldPersistTaps="handled"
         style={{ backgroundColor: theme.background }}
         contentContainerStyle={formStyles.content}
@@ -144,7 +144,7 @@ export function PasskeysScreen() {
             </Section>
           </>
         ) : null}
-      </ScrollView>
+      </ScreenScrollView>
       <Stack.Title>Passkeys</Stack.Title>
     </>
   );

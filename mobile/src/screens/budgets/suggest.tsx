@@ -2,13 +2,14 @@ import { SegmentedControl } from '@expo/ui/community/segmented-control';
 import { useRouter } from 'expo-router';
 import { Stack } from 'expo-router/stack';
 import { useState } from 'react';
-import { ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 
 import { useApiMutation } from '@/api/mutations';
 import { errorText, useApiQuery } from '@/api/query';
 import type { BudgetSuggestions, BudgetSuggestionSet } from '@/api/types';
 import { formStyles } from '@/components/form';
 import { LoadState } from '@/components/load-state';
+import { ScreenScrollView } from '@/components/screen-scroll';
 import { Section } from '@/components/section';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -35,9 +36,9 @@ export function SuggestBudgets() {
   if (!data || data.sets.length === 0) {
     return (
       <>
-        <ScrollView contentInsetAdjustmentBehavior="automatic" style={{ backgroundColor: theme.background }} contentContainerStyle={formStyles.content}>
+        <ScreenScrollView style={{ backgroundColor: theme.background }} contentContainerStyle={formStyles.content}>
           <LoadState loading={query.isPending} error={query.error ? errorText(query.error) : null} />
-        </ScrollView>
+        </ScreenScrollView>
         <Stack.Title>Suggest Budgets</Stack.Title>
       </>
     );
@@ -82,8 +83,7 @@ function Suggestions({ data }: { data: BudgetSuggestions }) {
 
   return (
     <>
-      <ScrollView
-        contentInsetAdjustmentBehavior="automatic"
+      <ScreenScrollView
         keyboardDismissMode="interactive"
         keyboardShouldPersistTaps="handled"
         style={{ backgroundColor: theme.background }}
@@ -155,7 +155,7 @@ function Suggestions({ data }: { data: BudgetSuggestions }) {
             </Section>
           </>
         )}
-      </ScrollView>
+      </ScreenScrollView>
       <Stack.Title>Suggest Budgets</Stack.Title>
       <Stack.Toolbar placement="left">
         <Stack.Toolbar.Button onPress={() => router.back()}>Cancel</Stack.Toolbar.Button>

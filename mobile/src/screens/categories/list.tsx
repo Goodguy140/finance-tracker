@@ -1,11 +1,12 @@
 import { useRouter } from 'expo-router';
 import { Stack } from 'expo-router/stack';
-import { RefreshControl, ScrollView, StyleSheet } from 'react-native';
+import { RefreshControl, StyleSheet } from 'react-native';
 
 import { errorText, useApiQuery } from '@/api/query';
 import type { CategoryDetail } from '@/api/types';
 import { ListRow } from '@/components/list-row';
 import { LoadState } from '@/components/load-state';
+import { ScreenScrollView } from '@/components/screen-scroll';
 import { Section } from '@/components/section';
 import { Spacing } from '@/constants/theme';
 import { usePullToRefresh } from '@/hooks/use-pull-to-refresh';
@@ -27,8 +28,7 @@ export function CategoriesScreen() {
 
   return (
     <>
-      <ScrollView
-        contentInsetAdjustmentBehavior="automatic"
+      <ScreenScrollView
         style={{ backgroundColor: theme.background }}
         contentContainerStyle={styles.content}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}>
@@ -53,7 +53,7 @@ export function CategoriesScreen() {
               </Section>
             ))
           : null}
-      </ScrollView>
+      </ScreenScrollView>
       <Stack.Title>Categories</Stack.Title>
       <Stack.Toolbar placement="right">
         <Stack.Toolbar.Button icon="plus" accessibilityLabel="New category" onPress={() => router.push('/category-edit')} />

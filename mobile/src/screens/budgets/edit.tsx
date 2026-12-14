@@ -2,13 +2,14 @@ import { Host, Picker } from '@expo/ui';
 import { useRouter } from 'expo-router';
 import { Stack } from 'expo-router/stack';
 import { useState } from 'react';
-import { Alert, ScrollView, StyleSheet, Switch, Text, TextInput } from 'react-native';
+import { Alert, StyleSheet, Switch, Text, TextInput } from 'react-native';
 
 import { useApiMutation } from '@/api/mutations';
 import { errorText, useApiQuery, useRememberedQuery } from '@/api/query';
 import type { Budgets, Category } from '@/api/types';
 import { FormButton, FormField, formStyles } from '@/components/form';
 import { LoadState } from '@/components/load-state';
+import { ScreenScrollView } from '@/components/screen-scroll';
 import { Section } from '@/components/section';
 import { useTheme } from '@/hooks/use-theme';
 import { budgetFormFor, budgetPatch, budgetPath, canEditBudgets, overageCents, type BudgetForm, type BudgetPatch } from '@/utils/budget-edits';
@@ -27,12 +28,12 @@ export function EditBudget({ categoryId }: { categoryId: string | null }) {
   if (!budgets.data || !categories.data || !canEditBudgets(budgets.data)) {
     return (
       <>
-        <ScrollView contentInsetAdjustmentBehavior="automatic" style={{ backgroundColor: theme.background }} contentContainerStyle={formStyles.content}>
+        <ScreenScrollView style={{ backgroundColor: theme.background }} contentContainerStyle={formStyles.content}>
           <LoadState
             loading={!failed && !budgets.data}
             error={failed ? errorText(failed) : budgets.data ? 'This server is too old to change budgets from the phone. Update it, or use the website.' : null}
           />
-        </ScrollView>
+        </ScreenScrollView>
         <Stack.Title>Budget</Stack.Title>
       </>
     );
@@ -75,13 +76,13 @@ function BudgetEditor({ data, categories, categoryId }: { data: Budgets; categor
   if (!categoryId && unbudgeted.length === 0) {
     return (
       <>
-        <ScrollView contentInsetAdjustmentBehavior="automatic" style={{ backgroundColor: theme.background }} contentContainerStyle={formStyles.content}>
+        <ScreenScrollView style={{ backgroundColor: theme.background }} contentContainerStyle={formStyles.content}>
           <Section>
             <Text style={[styles.muted, { color: theme.textSecondary }]}>
               Every expense category has a budget. Tap one on the Budgets page to change it.
             </Text>
           </Section>
-        </ScrollView>
+        </ScreenScrollView>
         <Stack.Title>Add a budget</Stack.Title>
       </>
     );
@@ -89,8 +90,7 @@ function BudgetEditor({ data, categories, categoryId }: { data: Budgets; categor
 
   return (
     <>
-      <ScrollView
-        contentInsetAdjustmentBehavior="automatic"
+      <ScreenScrollView
         keyboardDismissMode="interactive"
         keyboardShouldPersistTaps="handled"
         style={{ backgroundColor: theme.background }}
@@ -157,7 +157,7 @@ function BudgetEditor({ data, categories, categoryId }: { data: Budgets; categor
             onPress={() => router.push({ pathname: '/budget-cover', params: { categoryId: picked } })}
           />
         ) : null}
-      </ScrollView>
+      </ScreenScrollView>
       <Stack.Title>{categoryId ? name : 'Add a budget'}</Stack.Title>
       <Stack.Toolbar placement="left">
         <Stack.Toolbar.Button onPress={() => router.back()}>Cancel</Stack.Toolbar.Button>

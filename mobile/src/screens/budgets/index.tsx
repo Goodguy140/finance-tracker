@@ -1,7 +1,7 @@
 import { useRouter } from 'expo-router';
 import { Stack } from 'expo-router/stack';
 import { useState, type ReactNode } from 'react';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text } from 'react-native';
+import { Pressable, RefreshControl, StyleSheet, Text } from 'react-native';
 
 import { errorText, useApiQuery } from '@/api/query';
 import type { Budgets as BudgetsData, Me } from '@/api/types';
@@ -9,6 +9,7 @@ import { BudgetLine } from '@/components/budget-line';
 import { FormButton } from '@/components/form';
 import { LoadState } from '@/components/load-state';
 import { RangePicker, type DayRange } from '@/components/range-picker';
+import { ScreenScrollView } from '@/components/screen-scroll';
 import { Section } from '@/components/section';
 import { Spacing } from '@/constants/theme';
 import { usePullToRefresh } from '@/hooks/use-pull-to-refresh';
@@ -51,8 +52,7 @@ export function Budgets() {
 
   return (
     <>
-      <ScrollView
-        contentInsetAdjustmentBehavior="automatic"
+      <ScreenScrollView
         style={{ backgroundColor: theme.background }}
         contentContainerStyle={styles.content}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}>
@@ -64,7 +64,7 @@ export function Budgets() {
         ) : null}
         <LoadState loading={query.isPending} error={query.error ? errorText(query.error) : null} />
         {data && !query.error ? <BudgetList data={data} suggest={canEditCategories(me)} /> : null}
-      </ScrollView>
+      </ScreenScrollView>
       <Stack.Title large>Budgets</Stack.Title>
       {data?.currentMonth && shown && !ranged ? (
         // Only with a server that says which month is current; one without the review gets a note there.

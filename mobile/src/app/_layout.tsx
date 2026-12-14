@@ -6,6 +6,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { useOutboxSender } from '@/api/outbox-sender';
 import { QueryProvider } from '@/api/query';
+import { screenSafeArea } from '@/components/screen-scroll';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useSharedReceipts } from '@/launch/shared-receipts';
 import { SiriAdds } from '@/launch/siri-adds';
@@ -37,7 +38,8 @@ function RootStack() {
   return (
     <>
       {open ? <SiriAdds /> : null}
-      <Stack>
+      {/* Each screen, sheets included, reads its own safe-area insets: a sheet's, or iPhone Duo's side strip. */}
+      <Stack screenLayout={screenSafeArea}>
         <Stack.Protected guard={locked}>
           <Stack.Screen name="locked" options={{ headerShown: false, animation: 'none' }} />
         </Stack.Protected>

@@ -1,13 +1,14 @@
 import { useRouter } from 'expo-router';
 import { Stack } from 'expo-router/stack';
 import { useState } from 'react';
-import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { useApiMutation } from '@/api/mutations';
 import { errorText, useApiQuery } from '@/api/query';
 import type { BudgetRow, Budgets } from '@/api/types';
 import { FormField, formStyles } from '@/components/form';
 import { LoadState } from '@/components/load-state';
+import { ScreenScrollView } from '@/components/screen-scroll';
 import { Section } from '@/components/section';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -27,9 +28,9 @@ export function CoverBudget({ categoryId }: { categoryId: string }) {
     const gone = data && (!row || overageCents(row) === 0) ? 'This budget is no longer over.' : null;
     return (
       <>
-        <ScrollView contentInsetAdjustmentBehavior="automatic" style={{ backgroundColor: theme.background }} contentContainerStyle={formStyles.content}>
+        <ScreenScrollView style={{ backgroundColor: theme.background }} contentContainerStyle={formStyles.content}>
           <LoadState loading={!budgets.error && !data} error={budgets.error ? errorText(budgets.error) : gone} />
-        </ScrollView>
+        </ScreenScrollView>
         <Stack.Title>Cover overage</Stack.Title>
       </>
     );
@@ -59,8 +60,7 @@ function CoverForm({ data, row }: { data: Budgets; row: BudgetRow }) {
 
   return (
     <>
-      <ScrollView
-        contentInsetAdjustmentBehavior="automatic"
+      <ScreenScrollView
         keyboardDismissMode="interactive"
         keyboardShouldPersistTaps="handled"
         style={{ backgroundColor: theme.background }}
@@ -106,7 +106,7 @@ function CoverForm({ data, row }: { data: Budgets; row: BudgetRow }) {
             </Text>
           </View>
         ) : null}
-      </ScrollView>
+      </ScreenScrollView>
       <Stack.Title>{`Cover ${row.categoryName}`}</Stack.Title>
       <Stack.Toolbar placement="left">
         <Stack.Toolbar.Button onPress={() => router.back()}>Cancel</Stack.Toolbar.Button>

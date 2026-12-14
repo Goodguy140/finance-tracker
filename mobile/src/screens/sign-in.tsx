@@ -157,7 +157,8 @@ export function SignIn() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1 },
-  body: { flex: 1, justifyContent: 'center', paddingHorizontal: Spacing.four, gap: Spacing.two },
+  // A phone-width column, centred on a wide screen such as the open iPhone Duo.
+  body: { flex: 1, width: '100%', maxWidth: 520, alignSelf: 'center', justifyContent: 'center', paddingHorizontal: Spacing.four, gap: Spacing.two },
   title: { fontSize: 34, fontWeight: '700' },
   lead: { fontSize: 17, lineHeight: 24, marginBottom: Spacing.four },
   label: { fontSize: 13, fontWeight: '600', textTransform: 'uppercase', letterSpacing: 0.5 },

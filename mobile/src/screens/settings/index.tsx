@@ -1,12 +1,13 @@
 import { useRouter } from 'expo-router';
 import { Stack } from 'expo-router/stack';
 import { useState } from 'react';
-import { Alert, Linking, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { Alert, Linking, StyleSheet, Switch, Text, View } from 'react-native';
 
 import { errorText, useApiQuery } from '@/api/query';
 import type { Me } from '@/api/types';
 import { FormField } from '@/components/form';
 import { ListRow } from '@/components/list-row';
+import { ScreenScrollView } from '@/components/screen-scroll';
 import { Section } from '@/components/section';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -49,8 +50,7 @@ export function Settings() {
 
   return (
     <>
-      <ScrollView
-        contentInsetAdjustmentBehavior="automatic"
+      <ScreenScrollView
         style={{ backgroundColor: theme.background }}
         contentContainerStyle={styles.content}>
         <Section
@@ -136,7 +136,7 @@ export function Settings() {
         <Section list>
           <ListRow label="Sign Out" kind="destructive" onPress={confirmSignOut} />
         </Section>
-      </ScrollView>
+      </ScreenScrollView>
       <Stack.Title large>Settings</Stack.Title>
     </>
   );

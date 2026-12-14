@@ -4,7 +4,7 @@ import { useRouter } from 'expo-router';
 import { Stack } from 'expo-router/stack';
 import { useCallback, useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
-import { RefreshControl, ScrollView } from 'react-native-gesture-handler';
+import { RefreshControl } from 'react-native-gesture-handler';
 
 import { refreshBanks, type BankRefresh } from '@/api/banks';
 import { useApiMutation } from '@/api/mutations';
@@ -12,6 +12,7 @@ import { errorText, useApiQuery } from '@/api/query';
 import type { Me, QueueRevision, QueueRow, ReviewQueue as ReviewQueueData } from '@/api/types';
 import { FormButton } from '@/components/form';
 import { LoadState } from '@/components/load-state';
+import { GestureScreenScrollView } from '@/components/screen-scroll';
 import { Section } from '@/components/section';
 import { SwipeListProvider, SwipeRow, useSwipeList } from '@/components/swipe-row';
 import { Colors, Radius, Spacing } from '@/constants/theme';
@@ -158,9 +159,8 @@ export function ReviewQueue() {
 
   return (
     <>
-      <ScrollView
+      <GestureScreenScrollView
         {...swipe.scrollProps}
-        contentInsetAdjustmentBehavior="automatic"
         style={{ backgroundColor: theme.background }}
         contentContainerStyle={styles.content}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}>
@@ -238,7 +238,7 @@ export function ReviewQueue() {
             </>
           ) : null}
         </SwipeListProvider>
-      </ScrollView>
+      </GestureScreenScrollView>
       <Stack.Title large>Review</Stack.Title>
       {picking ? (
         <>

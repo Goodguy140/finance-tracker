@@ -3,13 +3,14 @@ import { Host, Picker } from '@expo/ui';
 import { useRouter } from 'expo-router';
 import { Stack } from 'expo-router/stack';
 import { useState } from 'react';
-import { Alert, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { Alert, StyleSheet, Switch, Text, View } from 'react-native';
 
 import { useApiMutation } from '@/api/mutations';
 import { errorText, useApiQuery } from '@/api/query';
 import type { Me, QueueProposal, QueueRow, ReviewQueue } from '@/api/types';
 import { FormButton, FormField, formStyles } from '@/components/form';
 import { LoadState } from '@/components/load-state';
+import { ScreenScrollView } from '@/components/screen-scroll';
 import { Section } from '@/components/section';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -42,15 +43,14 @@ export function QueueRowDetail({ id }: { id: string }) {
   if (!row || !query.data) {
     return (
       <>
-        <ScrollView
-          contentInsetAdjustmentBehavior="automatic"
+        <ScreenScrollView
           style={{ backgroundColor: theme.background }}
           contentContainerStyle={formStyles.content}>
           <LoadState loading={query.isPending} error={query.error ? errorText(query.error) : null} />
           {query.data ? (
             <Text style={[formStyles.error, { color: theme.textSecondary }]}>This bank transaction has already been reviewed.</Text>
           ) : null}
-        </ScrollView>
+        </ScreenScrollView>
         <Stack.Title>Bank transaction</Stack.Title>
       </>
     );
@@ -115,8 +115,7 @@ function Decider(props: { row: QueueRow; categories: { id: string; name: string 
 
   return (
     <>
-      <ScrollView
-        contentInsetAdjustmentBehavior="automatic"
+      <ScreenScrollView
         style={{ backgroundColor: theme.background }}
         contentContainerStyle={formStyles.content}>
         <View style={styles.head}>
@@ -207,7 +206,7 @@ function Decider(props: { row: QueueRow; categories: { id: string; name: string 
           />
         ) : null}
         <FormButton label="Ignore" onPress={ignore} disabled={busy} destructive />
-      </ScrollView>
+      </ScreenScrollView>
       <Stack.Title>{shown.title}</Stack.Title>
     </>
   );

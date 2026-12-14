@@ -3,13 +3,14 @@ import { useRouter } from 'expo-router';
 import { Stack } from 'expo-router/stack';
 import { clearSharedPayloads, useIncomingShare } from 'expo-sharing';
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { errorText, useApiQuery } from '@/api/query';
 import { useUploadReceipt } from '@/api/receipts';
 import type { Me, Transaction, TransactionPage } from '@/api/types';
 import { FormButton, formStyles } from '@/components/form';
 import { LoadState } from '@/components/load-state';
+import { ScreenScrollView } from '@/components/screen-scroll';
 import { Section } from '@/components/section';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -54,8 +55,7 @@ export function SharedReceipt() {
 
   return (
     <>
-      <ScrollView
-        contentInsetAdjustmentBehavior="automatic"
+      <ScreenScrollView
         keyboardShouldPersistTaps="handled"
         style={{ backgroundColor: theme.background }}
         contentContainerStyle={formStyles.content}>
@@ -71,7 +71,7 @@ export function SharedReceipt() {
         {statement && 'statement' in statement ? <StatementImport statement={statement.statement} onFinish={finishImport} /> : null}
         {result && 'error' in result ? <Text style={[styles.body, { color: theme.danger }]}>{result.error}</Text> : null}
         {result && 'photo' in result ? <Choices photo={result.photo} /> : null}
-      </ScrollView>
+      </ScreenScrollView>
       <Stack.Title>{statement ? 'Import Statement' : 'Receipt'}</Stack.Title>
       <Stack.Toolbar placement="left">
         <Stack.Toolbar.Button onPress={close}>Cancel</Stack.Toolbar.Button>

@@ -3,13 +3,14 @@ import { SegmentedControl } from '@expo/ui/community/segmented-control';
 import { useRouter } from 'expo-router';
 import { Stack } from 'expo-router/stack';
 import { useState } from 'react';
-import { Alert, ScrollView, Switch, Text, TextInput } from 'react-native';
+import { Alert, Switch, Text, TextInput } from 'react-native';
 
 import { useApiMutation } from '@/api/mutations';
 import { errorText, useApiQuery, useRememberedQuery } from '@/api/query';
 import type { Category, MadeRule, Me } from '@/api/types';
 import { FormField, formStyles } from '@/components/form';
 import { LoadState } from '@/components/load-state';
+import { ScreenScrollView } from '@/components/screen-scroll';
 import { Section } from '@/components/section';
 import { useTheme } from '@/hooks/use-theme';
 import { canEditRules } from '@/utils/rule-edits';
@@ -35,9 +36,9 @@ export function MakeRule({ params }: { params: Params }) {
   if (!categories.data) {
     return (
       <>
-        <ScrollView contentInsetAdjustmentBehavior="automatic" style={{ backgroundColor: theme.background }} contentContainerStyle={formStyles.content}>
+        <ScreenScrollView style={{ backgroundColor: theme.background }} contentContainerStyle={formStyles.content}>
           <LoadState loading={!categories.error} error={categories.error ? errorText(categories.error) : null} />
-        </ScrollView>
+        </ScreenScrollView>
         <Stack.Title>New Rule</Stack.Title>
       </>
     );
@@ -82,8 +83,7 @@ function RuleSheet({ params, categories }: { params: Params; categories: Categor
 
   return (
     <>
-      <ScrollView
-        contentInsetAdjustmentBehavior="automatic"
+      <ScreenScrollView
         keyboardDismissMode="interactive"
         keyboardShouldPersistTaps="handled"
         style={{ backgroundColor: theme.background }}
@@ -154,7 +154,7 @@ function RuleSheet({ params, categories }: { params: Params; categories: Categor
             ? 'New entries, bank rows and imports follow it from now on. Change, reorder or turn it off later in Settings → Your Rules.'
             : 'New entries, bank rows and imports follow it from now on. Rules are listed, reordered and changed on the website under Settings → Rules.'}
         </Text>
-      </ScrollView>
+      </ScreenScrollView>
       <Stack.Title>New Rule</Stack.Title>
       <Stack.Toolbar placement="left">
         <Stack.Toolbar.Button onPress={() => router.back()}>Cancel</Stack.Toolbar.Button>

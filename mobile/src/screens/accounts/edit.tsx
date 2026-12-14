@@ -2,13 +2,14 @@ import { Host, Picker } from '@expo/ui';
 import { useRouter } from 'expo-router';
 import { Stack } from 'expo-router/stack';
 import { useState } from 'react';
-import { Alert, ScrollView, Switch, Text, TextInput } from 'react-native';
+import { Alert, Switch, Text, TextInput } from 'react-native';
 
 import { useApiMutation } from '@/api/mutations';
 import { errorText, useApiQuery } from '@/api/query';
 import type { AccountPage, Me } from '@/api/types';
 import { FormButton, FormField, formStyles } from '@/components/form';
 import { LoadState } from '@/components/load-state';
+import { ScreenScrollView } from '@/components/screen-scroll';
 import { Section } from '@/components/section';
 import { useTheme } from '@/hooks/use-theme';
 import {
@@ -32,9 +33,9 @@ export function EditAccount({ id }: { id: string | null }) {
     const error = id ? query.error : me.error;
     return (
       <>
-        <ScrollView contentInsetAdjustmentBehavior="automatic" style={{ backgroundColor: theme.background }} contentContainerStyle={formStyles.content}>
+        <ScreenScrollView style={{ backgroundColor: theme.background }} contentContainerStyle={formStyles.content}>
           <LoadState loading={!error} error={error ? errorText(error) : null} />
-        </ScrollView>
+        </ScreenScrollView>
         <Stack.Title>{id ? 'Account' : 'New account'}</Stack.Title>
       </>
     );
@@ -84,8 +85,7 @@ function AccountEditor({ page, homeCurrency }: { page: AccountPage | null; homeC
 
   return (
     <>
-      <ScrollView
-        contentInsetAdjustmentBehavior="automatic"
+      <ScreenScrollView
         keyboardDismissMode="interactive"
         keyboardShouldPersistTaps="handled"
         style={{ backgroundColor: theme.background }}
@@ -203,7 +203,7 @@ function AccountEditor({ page, homeCurrency }: { page: AccountPage | null; homeC
             disabled={busy}
           />
         ) : null}
-      </ScrollView>
+      </ScreenScrollView>
       <Stack.Title>{page ? page.account.name : 'New account'}</Stack.Title>
       <Stack.Toolbar placement="left">
         <Stack.Toolbar.Button onPress={() => router.back()}>Cancel</Stack.Toolbar.Button>

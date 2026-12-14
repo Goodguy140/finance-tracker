@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { Stack } from 'expo-router/stack';
 import { useState } from 'react';
-import { Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Linking, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 
 import { refreshBanks, syncOneBank } from '@/api/banks';
 import { useApiMutation } from '@/api/mutations';
@@ -11,6 +11,7 @@ import { errorText, useApiQuery } from '@/api/query';
 import { FormButton, FormField, formStyles } from '@/components/form';
 import { ListRow } from '@/components/list-row';
 import { LoadState } from '@/components/load-state';
+import { ScreenScrollView } from '@/components/screen-scroll';
 import { Section } from '@/components/section';
 import { Radius, Spacing } from '@/constants/theme';
 import { usePullToRefresh } from '@/hooks/use-pull-to-refresh';
@@ -143,8 +144,7 @@ export function Banks() {
 
   return (
     <>
-      <ScrollView
-        contentInsetAdjustmentBehavior="automatic"
+      <ScreenScrollView
         style={{ backgroundColor: theme.background }}
         contentContainerStyle={formStyles.content}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void onRefresh()} />}>
@@ -212,7 +212,7 @@ export function Banks() {
             )}
           </>
         ) : null}
-      </ScrollView>
+      </ScreenScrollView>
       <Stack.Title>Banks</Stack.Title>
       {canSync ? (
         <Stack.Toolbar placement="right">

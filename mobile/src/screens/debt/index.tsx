@@ -1,12 +1,13 @@
 import { useRouter } from 'expo-router';
 import { Stack } from 'expo-router/stack';
 import { useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, RefreshControl, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { errorText, useApiQuery } from '@/api/query';
 import type { DebtPayoff, DebtStrategy, Me } from '@/api/types';
 import { FormField, formStyles } from '@/components/form';
 import { LoadState } from '@/components/load-state';
+import { ScreenScrollView } from '@/components/screen-scroll';
 import { Section } from '@/components/section';
 import { Spacing } from '@/constants/theme';
 import { usePullToRefresh } from '@/hooks/use-pull-to-refresh';
@@ -54,8 +55,7 @@ export function DebtPayoffScreen() {
 
   return (
     <>
-      <ScrollView
-        contentInsetAdjustmentBehavior="automatic"
+      <ScreenScrollView
         keyboardDismissMode="interactive"
         keyboardShouldPersistTaps="handled"
         style={{ backgroundColor: theme.background }}
@@ -167,7 +167,7 @@ export function DebtPayoffScreen() {
             ) : null}
           </>
         ) : null}
-      </ScrollView>
+      </ScreenScrollView>
       <Stack.Title>Debt Payoff</Stack.Title>
     </>
   );

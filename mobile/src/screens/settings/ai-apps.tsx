@@ -2,7 +2,7 @@ import { SegmentedControl } from '@expo/ui/community/segmented-control';
 import { useRouter } from 'expo-router';
 import { Stack } from 'expo-router/stack';
 import { useState } from 'react';
-import { Alert, RefreshControl, ScrollView, Share, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { Alert, RefreshControl, Share, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 
 import { useApiMutation } from '@/api/mutations';
 import { errorText, useApiQuery } from '@/api/query';
@@ -10,6 +10,7 @@ import type { Me } from '@/api/types';
 import { FormButton, FormField, formStyles } from '@/components/form';
 import { ListRow } from '@/components/list-row';
 import { LoadState } from '@/components/load-state';
+import { ScreenScrollView } from '@/components/screen-scroll';
 import { Section } from '@/components/section';
 import { Spacing } from '@/constants/theme';
 import { usePullToRefresh } from '@/hooks/use-pull-to-refresh';
@@ -202,8 +203,7 @@ export function AiAppsScreen() {
 
   return (
     <>
-      <ScrollView
-        contentInsetAdjustmentBehavior="automatic"
+      <ScreenScrollView
         keyboardShouldPersistTaps="handled"
         style={{ backgroundColor: theme.background }}
         contentContainerStyle={formStyles.content}
@@ -359,7 +359,7 @@ export function AiAppsScreen() {
             ))}
           </>
         ) : null}
-      </ScrollView>
+      </ScreenScrollView>
       <Stack.Title>AI Apps</Stack.Title>
     </>
   );

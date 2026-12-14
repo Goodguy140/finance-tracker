@@ -2,13 +2,14 @@ import { SegmentedControl } from '@expo/ui/community/segmented-control';
 import { useQueryClient } from '@tanstack/react-query';
 import { Stack } from 'expo-router/stack';
 import { useState } from 'react';
-import { Alert, RefreshControl, ScrollView, StyleSheet, Switch, Text, TextInput } from 'react-native';
+import { Alert, RefreshControl, StyleSheet, Switch, Text, TextInput } from 'react-native';
 
 import { apiRequest } from '@/api/client';
 import { errorText, useApiQuery } from '@/api/query';
 import type { AlertTiming, Me } from '@/api/types';
 import { FormButton, FormField, formStyles } from '@/components/form';
 import { LoadState } from '@/components/load-state';
+import { ScreenScrollView } from '@/components/screen-scroll';
 import { Section } from '@/components/section';
 import { usePullToRefresh } from '@/hooks/use-pull-to-refresh';
 import { useTheme } from '@/hooks/use-theme';
@@ -92,8 +93,7 @@ export function AlertTimingScreen() {
 
   return (
     <>
-      <ScrollView
-        contentInsetAdjustmentBehavior="automatic"
+      <ScreenScrollView
         keyboardShouldPersistTaps="handled"
         style={{ backgroundColor: theme.background }}
         contentContainerStyle={formStyles.content}
@@ -187,7 +187,7 @@ export function AlertTimingScreen() {
             </Section>
           </>
         ) : null}
-      </ScrollView>
+      </ScreenScrollView>
       <Stack.Title>When Alerts Come</Stack.Title>
     </>
   );

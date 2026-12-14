@@ -2,12 +2,13 @@ import { useRouter } from 'expo-router';
 import { Stack } from 'expo-router/stack';
 import { useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
-import { RefreshControl, ScrollView } from 'react-native-gesture-handler';
+import { RefreshControl } from 'react-native-gesture-handler';
 
 import { useApiMutation } from '@/api/mutations';
 import { errorText, useApiQuery } from '@/api/query';
 import type { Me, Plan, PlanList, RecurringList, RecurringRule } from '@/api/types';
 import { LoadState } from '@/components/load-state';
+import { GestureScreenScrollView } from '@/components/screen-scroll';
 import { Section } from '@/components/section';
 import { SwipeListProvider, SwipeRow, useSwipeList } from '@/components/swipe-row';
 import { Colors, Radius, Spacing } from '@/constants/theme';
@@ -156,9 +157,8 @@ export function Bills() {
 
   return (
     <>
-      <ScrollView
+      <GestureScreenScrollView
         {...swipe.scrollProps}
-        contentInsetAdjustmentBehavior="automatic"
         style={{ backgroundColor: theme.background }}
         contentContainerStyle={styles.content}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}>
@@ -240,7 +240,7 @@ export function Bills() {
             </Text>
           ) : null}
         </SwipeListProvider>
-      </ScrollView>
+      </GestureScreenScrollView>
       <Stack.Title>Bills and pay</Stack.Title>
       {forecast ? (
         <Stack.Toolbar placement="left">

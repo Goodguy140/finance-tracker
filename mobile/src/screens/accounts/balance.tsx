@@ -2,10 +2,11 @@ import { DateTimePicker } from '@expo/ui/community/datetime-picker';
 import { useRouter } from 'expo-router';
 import { Stack } from 'expo-router/stack';
 import { useState } from 'react';
-import { ScrollView, Text, TextInput } from 'react-native';
+import { Text, TextInput } from 'react-native';
 
 import { useApiMutation } from '@/api/mutations';
 import { FormField, formStyles } from '@/components/form';
+import { ScreenScrollView } from '@/components/screen-scroll';
 import { Section } from '@/components/section';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useTheme } from '@/hooks/use-theme';
@@ -55,8 +56,7 @@ export function RecordBalance({
 
   return (
     <>
-      <ScrollView
-        contentInsetAdjustmentBehavior="automatic"
+      <ScreenScrollView
         keyboardDismissMode="interactive"
         style={{ backgroundColor: theme.background }}
         contentContainerStyle={formStyles.content}>
@@ -96,7 +96,7 @@ export function RecordBalance({
             />
           </FormField>
         </Section>
-      </ScrollView>
+      </ScreenScrollView>
       <Stack.Title>{name}</Stack.Title>
       <Stack.Toolbar placement="left">
         <Stack.Toolbar.Button onPress={() => router.back()}>Cancel</Stack.Toolbar.Button>

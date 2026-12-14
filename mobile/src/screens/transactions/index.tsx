@@ -15,6 +15,7 @@ import { UndoBar } from '@/components/undo-bar';
 import { Spacing } from '@/constants/theme';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
 import { usePullToRefresh } from '@/hooks/use-pull-to-refresh';
+import { useScreenPadding } from '@/hooks/use-screen-padding';
 import { useTheme } from '@/hooks/use-theme';
 import { useSession } from '@/session/session-provider';
 import { offerUndo } from '@/state/undo-offer';
@@ -51,6 +52,8 @@ const TYPE_LABELS: { value: TransactionType | null; label: string }[] = [
 /** The log month by month, searchable across every month, with filters; a row opens it for editing. */
 export function Transactions({ initialNeedsReview = false }: { initialNeedsReview?: boolean }) {
   const theme = useTheme();
+  // Clear of iPhone Duo's side strip, and a readable width when it is open (`ScreenScrollView`).
+  const pad = useScreenPadding();
   const router = useRouter();
   const { session } = useSession();
   const me = useApiQuery<Me>('/api/v1/me');
@@ -220,8 +223,9 @@ export function Transactions({ initialNeedsReview = false }: { initialNeedsRevie
     <>
       <SectionList
         contentInsetAdjustmentBehavior="automatic"
+        scrollIndicatorInsets={pad.indicatorInsets}
         style={{ backgroundColor: theme.background }}
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[styles.content, { paddingLeft: pad.left, paddingRight: pad.right }]}
         sections={sections}
         keyExtractor={(row) => row.id}
         stickySectionHeadersEnabled={false}
@@ -452,7 +456,7 @@ export function Transactions({ initialNeedsReview = false }: { initialNeedsRevie
 }
 
 const styles = StyleSheet.create({
-  content: { paddingHorizontal: Spacing.three, paddingBottom: Spacing.five * 3 },
+  content: { paddingBottom: Spacing.five * 3 },
   header: { gap: Spacing.two, paddingTop: Spacing.two },
   heading: { fontSize: 17, fontWeight: '600', marginLeft: Spacing.one },
   link: { fontSize: 15, fontWeight: '600', marginLeft: Spacing.one },

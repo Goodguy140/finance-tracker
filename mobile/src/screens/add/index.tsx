@@ -6,7 +6,7 @@ import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import { Stack } from 'expo-router/stack';
 import { useRef, useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { useApiMutation } from '@/api/mutations';
 import { useUploadReceipt } from '@/api/receipts';
@@ -14,6 +14,7 @@ import { errorText, useRememberedQuery } from '@/api/query';
 import type { Account, Category, Transaction, TransactionType } from '@/api/types';
 import { FormField, formStyles } from '@/components/form';
 import { LoadState } from '@/components/load-state';
+import { ScreenScrollView } from '@/components/screen-scroll';
 import { Section } from '@/components/section';
 import { Spacing } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
@@ -55,9 +56,9 @@ export function AddTransaction({ initialType = 'expense', prefill = NO_PREFILL }
       {categories.data && accounts.data ? (
         <AddEditor initialType={initialType} prefill={prefill} categories={categories.data.categories} accounts={accounts.data.accounts} />
       ) : (
-        <ScrollView contentInsetAdjustmentBehavior="automatic" style={{ backgroundColor: theme.background }} contentContainerStyle={formStyles.content}>
+        <ScreenScrollView style={{ backgroundColor: theme.background }} contentContainerStyle={formStyles.content}>
           <LoadState loading={!failed} error={failed ? errorText(failed) : null} />
-        </ScrollView>
+        </ScreenScrollView>
       )}
       <Stack.Title>Add</Stack.Title>
       <Stack.Toolbar placement="left">
@@ -180,10 +181,9 @@ function AddEditor({
 
   return (
     <>
-      <ScrollView
+      <ScreenScrollView
         // Starts the form below the sheet's title bar, as every other screen does; without it the
         // Expense / Income / Transfer switch sat behind the bar and could not be scrolled to.
-        contentInsetAdjustmentBehavior="automatic"
         keyboardDismissMode="interactive"
         keyboardShouldPersistTaps="handled"
         style={{ backgroundColor: theme.background }}
@@ -300,7 +300,7 @@ function AddEditor({
             maxLength={2000}
           />
         </Section>
-      </ScrollView>
+      </ScreenScrollView>
       <Stack.Toolbar placement="right">
         <Stack.Toolbar.Button variant="done" disabled={!ready || save.isPending || upload.isPending} onPress={() => void submit()}>
           {upload.isPending ? 'Uploading…' : 'Add'}
