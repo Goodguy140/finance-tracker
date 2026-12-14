@@ -146,7 +146,8 @@ export function countsLine(counts: Record<string, number> | null): string | null
 /** "Read 6 times · 2:14 PM to 2:16 PM", for a folded run of reads (newest first). */
 export function readsLine(entries: AiActivityEntry[], time: (iso: string) => string): string {
   const count = entries.length === 1 ? 'Read once' : `Read ${entries.length} times`;
-  const when = entries.length === 1 ? time(entries[0].at) : `${time(entries[entries.length - 1].at)} to ${time(entries[0].at)}`;
+  const [from, to] = [time(entries[entries.length - 1].at), time(entries[0].at)];
+  const when = from === to ? to : `${from} to ${to}`;
   return `${count} · ${when}`;
 }
 

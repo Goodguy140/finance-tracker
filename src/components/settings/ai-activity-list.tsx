@@ -130,7 +130,8 @@ function ReadsRow({ entries, f }: { entries: ActivityEntry[]; f: Formatters }) {
   const oldest = new Date(entries[entries.length - 1].at);
   const titles = [...new Set(entries.map((e) => e.title))];
   const failed = entries.filter((e) => !e.ok).length;
-  const when = entries.length === 1 ? f.time.format(newest) : `${f.time.format(oldest)} to ${f.time.format(newest)}`;
+  const [from, to] = [f.time.format(oldest), f.time.format(newest)];
+  const when = from === to ? to : `${from} to ${to}`;
   return (
     <li data-testid="ai-activity-reads">
       <details className="rounded-xl border border-slate-800/50">
