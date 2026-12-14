@@ -1,10 +1,12 @@
 import { SegmentedControl } from '@expo/ui/community/segmented-control';
+import { useRouter } from 'expo-router';
 import { Stack } from 'expo-router/stack';
 import { useState } from 'react';
 import { Alert, RefreshControl, ScrollView, Share, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 
 import { useApiMutation } from '@/api/mutations';
 import { errorText, useApiQuery } from '@/api/query';
+import type { Me } from '@/api/types';
 import { FormButton, FormField, formStyles } from '@/components/form';
 import { ListRow } from '@/components/list-row';
 import { LoadState } from '@/components/load-state';
@@ -30,6 +32,7 @@ import {
   type CreatedAiToken,
   type TokenExpiry,
 } from '@/utils/ai-apps';
+import { canSeeAiActivity } from '@/utils/ai-activity';
 import { isHomeServer } from '@/utils/home-server';
 import { tidyCode } from '@/utils/passkey-add';
 
@@ -62,8 +65,13 @@ function askForCode(): Promise<string | null> {
  */
 export function AiAppsScreen() {
   const theme = useTheme();
+  const router = useRouter();
   const { session } = useSession();
   const query = useApiQuery<AppAi>(AI_PATH);
+  // What each app did, on a server that keeps the AI activity log.
+  const activity = canSeeAiActivity(useApiQuery<Me>('/api/v1/me').data);
+  const openActivity = (app?: { id: string; name: string }) =>
+    router.push(app ? { pathname: '/settings/ai-activity', params: { app: app.id, name: app.name } } : '/settings/ai-activity');
   const { refreshing, onRefresh } = usePullToRefresh(query.refetch);
   const [busy, setBusy] = useState(false);
   const [created, setCreated] = useState<CreatedAiToken | null>(null);
@@ -225,6 +233,12 @@ export function AiAppsScreen() {
               </Section>
             ) : null}
 
+            {activity ? (
+              <Section list footer="What AI apps read and changed in your finances, and what they were refused.">
+                <ListRow label="AI Activity" onPress={() => openActivity()} />
+              </Section>
+            ) : null}
+
             {data.connections.length === 0 ? (
               <Section
                 title="Connected apps"
@@ -253,6 +267,7 @@ export function AiAppsScreen() {
                     : null
                 }>
                 <ListRow label={`${c.name} · ${c.host}`} subtitle={connectionLine(c)} />
+                {activity ? <ListRow label="Activity" onPress={() => openActivity({ id: c.id, name: c.name })} /> : null}
                 <FormField label="Allow Changes">
                   <Switch
                     value={c.canChange}
@@ -338,6 +353,7 @@ export function AiAppsScreen() {
             {data.tokens.map((t) => (
               <Section key={t.id} list>
                 <ListRow label={t.name} subtitle={tokenLine(t)} />
+                {activity ? <ListRow label="Activity" onPress={() => openActivity({ id: t.id, name: t.name })} /> : null}
                 <ListRow label="Revoke Token" kind="destructive" onPress={() => confirmRevoke(t)} disabled={busy} />
               </Section>
             ))}

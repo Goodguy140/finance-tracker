@@ -219,12 +219,23 @@ export function ApiTokensPanel({ tokens, mfa }: { tokens: ApiTokenRow[]; mfa: Ap
                     {fmtExpiry(token.expiresAt)}
                   </p>
                 </div>
-                <ServerActionForm action={revokeApiTokenAction}>
-                  <input type="hidden" name="tokenId" value={token.id} />
-                  <button type="submit" className={secondaryBtnClass}>
-                    Revoke
-                  </button>
-                </ServerActionForm>
+                <div className="flex flex-wrap items-center gap-2">
+                  {/\bmcp:(read|write)\b/.test(token.scopes) ? (
+                    <Link
+                      href={`/settings/security/ai-activity?app=${encodeURIComponent(token.id)}`}
+                      className={secondaryBtnClass}
+                      aria-label={`What ${token.name} did`}
+                    >
+                      Activity
+                    </Link>
+                  ) : null}
+                  <ServerActionForm action={revokeApiTokenAction}>
+                    <input type="hidden" name="tokenId" value={token.id} />
+                    <button type="submit" className={secondaryBtnClass}>
+                      Revoke
+                    </button>
+                  </ServerActionForm>
+                </div>
               </li>
             ))}
           </ul>

@@ -26,6 +26,7 @@ import { ymdFromDateUtc } from "@/lib/date-only";
 import { loadDebtPayoff } from "@/lib/debt-payoff-data";
 import { homeCurrencyOf } from "@/lib/home-currency";
 import { merchantKeyFor } from "@/lib/insights/util";
+import type { ActivityTrail } from "@/lib/mcp/activity";
 import { currentYmdInTimeZone } from "@/lib/period-month";
 import { prisma } from "@/lib/prisma";
 import { loadCategoryTrend, loadMerchantActivity } from "@/lib/reports/category-merchant-data";
@@ -44,8 +45,11 @@ import { transactionTotalsWhere } from "@/lib/search/search-data";
 /** An answer, or a refusal to hand back to the model as a tool error. */
 export type ToolOutcome = { ok: true; data: unknown } | { ok: false; error: string };
 
-/** Who is calling, for the audit log a write leaves. */
-export type ToolCaller = { user: User; connectionId: string; app: string; headers: Headers };
+/**
+ * Who is calling, for the audit log a write leaves. `trail` collects what each audit row names,
+ * for the call's line in the person's AI activity log (`src/lib/mcp/activity.ts`).
+ */
+export type ToolCaller = { user: User; connectionId: string; app: string; headers: Headers; trail?: ActivityTrail };
 
 export type McpToolDefinition<Shape extends z.ZodRawShape = z.ZodRawShape> = {
   name: string;

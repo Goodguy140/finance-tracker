@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { disconnectMcpConnectionAction, setMcpConnectionChangesAction } from "@/app/actions/mcp-connections";
 import { secondaryBtnClass } from "@/components/forms/shared";
 import { useConfirmIdentity } from "@/components/mfa/confirm-identity";
@@ -22,17 +23,20 @@ function fmtDate(iso: string): string {
 }
 
 /**
- * Settings → Security: the AI apps (Claude) connected to this account, each with Stop changes or
- * Allow changes (which asks "Confirm it's you" first) and Disconnect.
+ * Settings → Security: the AI apps (Claude) connected to this account, each with Activity (what
+ * it did), Stop changes or Allow changes (which asks "Confirm it's you" first) and Disconnect.
  */
 export function ConnectedAiApps({
   connections,
   idleDays,
   enabled,
+  hasActivity = false,
 }: {
   connections: ConnectedAiAppRow[];
   idleDays: number;
   enabled: boolean;
+  /** Whether the AI activity log has anything to show, for its link. */
+  hasActivity?: boolean;
 }) {
   const confirmIdentity = useConfirmIdentity();
   return (
@@ -57,6 +61,13 @@ export function ConnectedAiApps({
                 </p>
               </div>
               <div className="flex flex-wrap gap-2">
+                <Link
+                  href={`/settings/security/ai-activity?app=${encodeURIComponent(c.id)}`}
+                  className={secondaryBtnClass}
+                  aria-label={`What ${c.name ?? c.host} did`}
+                >
+                  Activity
+                </Link>
                 <ServerActionForm
                   action={setMcpConnectionChangesAction}
                   beforeSubmit={c.canChange ? undefined : confirmIdentity}
@@ -82,6 +93,14 @@ export function ConnectedAiApps({
           ))}
         </ul>
       )}
+      {hasActivity ? (
+        <p className="text-sm">
+          <Link href="/settings/security/ai-activity" className="text-blue-300 hover:text-blue-200">
+            See what AI apps did
+          </Link>
+          <span className="text-slate-500"> · every tool they called, what they changed and what they were refused</span>
+        </p>
+      ) : null}
       <p className="text-xs text-slate-500">
         Stop changes leaves an app able only to read, from its next request. A connection not used for {idleDays} days
         ends on its own. Changing your password or signing out everywhere ends every connection too.

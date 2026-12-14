@@ -13,6 +13,8 @@ const CLAUDE_CALLBACK = "https://claude.ai/api/mcp/auth_callback";
  * on /oauth/authorize and ticks "Also let it make changes", Claude trades the code for tokens,
  * reads and adds an entry at /api/mcp, the entry waits in Needs review, Settings → Security
  * stops and allows its changes, and the connection ends when the person disconnects it there.
+ * Its AI activity page then still shows what it did: the add, with a link to the entry, and
+ * the reads folded around it.
  *
  * `ops.mcpConnectors` is a global row: upserted to on, never deleted or turned off, so no
  * other spec can see it flip. The off state is covered by unit tests.
@@ -120,4 +122,24 @@ test("Claude connects through the Allow page, reads and adds with its token, and
   await card.getByRole("button", { name: /^Disconnect / }).click();
   await expect(card.getByText(/No AI apps are connected/)).toBeVisible();
   expect((await call(tokens.access_token)).status()).toBe(401);
+
+  // Cut off, what it did stays: newest first, a read, the add, a read. The 403 above was the
+  // connector's own scope challenge, before any tool ran, so it is not listed.
+  await card.getByRole("link", { name: "See what AI apps did" }).click();
+  const activity = page.getByRole("region", { name: "AI activity" });
+  await expect(activity.getByRole("link", { name: "Claude (claude.ai) · disconnected" })).toBeVisible();
+  const change = activity.getByTestId("ai-activity-change");
+  await expect(change).toHaveCount(1);
+  await expect(change).toContainText("Add an entry");
+  await expect(change.getByRole("link", { name: `${title} (entry)` })).toHaveAttribute("href", `/search?q=${encodeURIComponent(title)}`);
+  await expect(activity.getByTestId("ai-activity-reads")).toHaveCount(2);
+  await expect(change.getByText("What it sent")).toBeHidden();
+  await change.getByText("Add an entry").click();
+  await expect(change.getByText("What it sent")).toBeVisible();
+  await expect(change.getByText("Amount", { exact: true })).toBeVisible();
+
+  await activity.getByRole("link", { name: "Changes only" }).click();
+  await expect(page).toHaveURL(/changes=1/);
+  await expect(activity.getByTestId("ai-activity-reads")).toHaveCount(0);
+  await expect(activity.getByTestId("ai-activity-change")).toHaveCount(1);
 });

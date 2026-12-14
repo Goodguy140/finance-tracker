@@ -289,9 +289,22 @@ Sections are defined once in `src/lib/settings-sections.ts` (sidebar, home list,
   - **Connected AI apps** (Settings → Security; shown once an admin turns AI apps on): apps such
     as Claude that the person let read their finances (and make changes, where it says "Read and
     change"), with where each returns, when it connected
-    and was last used, **Stop changes** / **Allow changes** (the latter behind Confirm it's you; it
+    and was last used, **Activity**, **Stop changes** / **Allow changes** (the latter behind Confirm it's you; it
     takes effect at the app's next call) and Disconnect (`settings/connected-ai-apps.tsx`,
     `actions/mcp-connections.ts`, `src/lib/mcp/manage.ts`, shared with the iPhone app).
+    **AI activity** (`/settings/security/ai-activity`, from each connection's Activity, each Claude
+    Code token's Activity on Settings → Developer, or "See what AI apps did"): every tool an AI app
+    called, newest first by day, for one app or all (disconnected apps stay listed), Everything or
+    Changes only, 50 at a time with Older. A change shows what moved (old → new values, or what an
+    add was), a refusal its reason in red, and links to the records it touched; a run of reads by
+    one app folds into one grey line with how many rows each returned. Any line opens in place to
+    show what the app sent. One `McpToolCall` row per call, written by `runTool` in
+    `src/lib/mcp/server.ts` (`src/lib/mcp/activity.ts`: inputs trimmed and stripped of secret-looking
+    keys, a read's answer never kept, only its row counts; `activity-snapshots.ts`: the record an
+    update changes, read before and after; `activity-data.ts`: reading it back; `activity-view.ts`
+    and `settings/ai-activity-list.tsx`: the page). Kept 90 days, also after the connection or token
+    is gone; deleted with the account and by Clear financial data. The `mcp_change` audit rows stay
+    as the security record.
     They connect at `/oauth/authorize`, a signed-in Allow page that names the app and what it can
     and can't see and needs Confirm it's you (`mcp-authorize-consent.tsx`). Behind it the server is
     its own OAuth issuer: `/.well-known/oauth-authorization-server`, `POST /api/oauth/token`, apps
@@ -331,7 +344,7 @@ Sections are defined once in `src/lib/settings-sections.ts` (sidebar, home list,
       investment contribution, withdrawal or value, a year's room from CRA, or count a transfer
       toward room (over the room only once the person agrees)
     - dismiss an insight or bring one back; close or reopen a month.
-    Each is audit-logged as `mcp_change`.
+    Each is audit-logged as `mcp_change` and, with every read, listed on AI activity (above).
     Ready-made prompts (`src/lib/mcp/prompts.ts`, in Claude's + menu): Monthly check-in, Find
     subscriptions I could cancel, Go through my bank queue, Plan next month's budget; each says
     which tools to use and to change nothing until the person agrees
@@ -973,7 +986,13 @@ build).
   and `mcp:write` when they may make changes) with **Revoke Token** (asks first) and **New Token…**
   (name, can make changes, expires in 30 days / 90 days / 1 year / never), whose value and `claude
   mcp add` command are shown once, with Share to copy them. A server admin also gets the **AI
-  Apps** switch for the whole server (turning it off warns that every connection ends). Allowing
+  Apps** switch for the whole server (turning it off warns that every connection ends). **AI
+  Activity** (on servers that list `ai-activity`; for all apps, and **Activity** under each
+  connection and token): the website's AI activity log, Everything or Changes Only, by day, with
+  Load Older; a change shows what moved with a row per record it touched (opening the entry,
+  account, category and so on), reads fold into one grey row, and a tap shows what the app sent
+  (`GET /api/v1/app/ai/activity?app=&changes=1&before=`, `src/screens/settings/ai-activity.tsx`,
+  `src/utils/ai-activity.ts`). Allowing
   changes, a new token and the admin switch ask Face ID (a passkey, on the home server) or else a
   code from the authenticator app in an iOS dialog; an account with neither is sent to the
   website. Other API tokens stay on the website. `GET /api/v1/app/ai`, `PATCH`/`DELETE
