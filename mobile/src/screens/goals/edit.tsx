@@ -3,13 +3,14 @@ import { DateTimePicker } from '@expo/ui/community/datetime-picker';
 import { useRouter } from 'expo-router';
 import { Stack } from 'expo-router/stack';
 import { useState } from 'react';
-import { Alert, ScrollView, Switch, Text, TextInput } from 'react-native';
+import { Alert, Switch, Text, TextInput } from 'react-native';
 
 import { useApiMutation } from '@/api/mutations';
 import { errorText, useApiQuery } from '@/api/query';
 import type { SavingsGoal, SavingsGoals } from '@/api/types';
 import { FormButton, FormField, formStyles } from '@/components/form';
 import { LoadState } from '@/components/load-state';
+import { ScreenScrollView } from '@/components/screen-scroll';
 import { Section } from '@/components/section';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useTheme } from '@/hooks/use-theme';
@@ -28,12 +29,12 @@ export function EditGoal({ id }: { id: string | null }) {
   if (!query.data || (id && !goal)) {
     return (
       <>
-        <ScrollView contentInsetAdjustmentBehavior="automatic" style={{ backgroundColor: theme.background }} contentContainerStyle={formStyles.content}>
+        <ScreenScrollView style={{ backgroundColor: theme.background }} contentContainerStyle={formStyles.content}>
           <LoadState
             loading={query.isPending}
             error={query.error ? errorText(query.error) : query.data ? 'This goal was deleted.' : null}
           />
-        </ScrollView>
+        </ScreenScrollView>
         <Stack.Title>{id ? 'Goal' : 'New goal'}</Stack.Title>
       </>
     );
@@ -104,8 +105,7 @@ function GoalEditor({ goal, data }: { goal: SavingsGoal | null; data: SavingsGoa
 
   return (
     <>
-      <ScrollView
-        contentInsetAdjustmentBehavior="automatic"
+      <ScreenScrollView
         keyboardDismissMode="interactive"
         keyboardShouldPersistTaps="handled"
         style={{ backgroundColor: theme.background }}
@@ -199,7 +199,7 @@ function GoalEditor({ goal, data }: { goal: SavingsGoal | null; data: SavingsGoa
           </>
         ) : null}
         {goal ? <FormButton label="Delete Goal" destructive onPress={confirmDelete} disabled={busy} /> : null}
-      </ScrollView>
+      </ScreenScrollView>
       <Stack.Title>{goal ? goal.name : 'New goal'}</Stack.Title>
       <Stack.Toolbar placement="left">
         <Stack.Toolbar.Button onPress={() => router.back()}>Cancel</Stack.Toolbar.Button>

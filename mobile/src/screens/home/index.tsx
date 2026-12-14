@@ -2,17 +2,19 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { Stack } from 'expo-router/stack';
 import { Fragment, useEffect, useState, type ReactNode } from 'react';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 
 import { errorText, useApiQuery } from '@/api/query';
 import type { FinancialScore, Me, NetWorth, Spending, Summary, ZeroBased } from '@/api/types';
 import { BudgetLine } from '@/components/budget-line';
 import { LoadState } from '@/components/load-state';
 import { OutboxBanner } from '@/components/outbox-banner';
+import { ScreenScrollView } from '@/components/screen-scroll';
 import { Section } from '@/components/section';
 import { UndoBar } from '@/components/undo-bar';
 import { Spacing } from '@/constants/theme';
 import { usePullToRefresh } from '@/hooks/use-pull-to-refresh';
+import { useScreenPadding } from '@/hooks/use-screen-padding';
 import { useTheme } from '@/hooks/use-theme';
 import { useSession } from '@/session/session-provider';
 import { useHomeLayout } from '@/state/home-layout';
@@ -28,6 +30,7 @@ import type { HomeSectionId } from '@/utils/home-layout';
 import { bandTone, INSIGHTS_PATH, SCORE_PATH, scoreChangeText } from '@/utils/insights';
 import { formatCents, formatPeriodMonth } from '@/utils/money';
 import { hasReports } from '@/utils/reports';
+import { HOME_COLUMN_GAP, HOME_MAX_WIDTH, homeColumnCount, READABLE_WIDTH, splitIntoColumns } from '@/utils/screen-layout';
 import { canSetSafeToSpendBuffer, safeToSpendBreakdown, safeToSpendBufferLine, safeToSpendLine } from '@/utils/safe-to-spend';
 import { zeroBasedBreakdown, zeroBasedLine, zeroBasedOverspent, zeroBasedTone } from '@/utils/zero-based';
 import { spendingPath } from '@/utils/spending';
@@ -79,6 +82,9 @@ export function Home() {
   );
   const data = summary.data;
   const charts = spending.data;
+  // Two columns of cards once the screen is wide enough for two phone-width ones (the open iPhone
+  // Duo held sideways); otherwise one, at most a readable width.
+  const columns = homeColumnCount(useScreenPadding(HOME_MAX_WIDTH).contentWidth);
   // The home screen widgets show what Home last loaded.
   useEffect(() => {
     if (data) updateWidgets(data);
@@ -125,14 +131,29 @@ export function Home() {
 
   return (
     <>
-      <ScrollView
-        contentInsetAdjustmentBehavior="automatic"
+      <ScreenScrollView
+        maxContentWidth={columns === 2 ? HOME_MAX_WIDTH : READABLE_WIDTH}
         style={{ backgroundColor: theme.background }}
         contentContainerStyle={styles.content}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}>
         <OutboxBanner />
         <LoadState loading={summary.isPending} error={summary.error && !data ? errorText(summary.error) : null} />
-        {data ? layout.map((id) => <Fragment key={id}>{card(id, data)}</Fragment>) : null}
+        {data && columns === 2 ? (
+          <View style={styles.columns}>
+            {splitIntoColumns(
+              layout.filter((id) => shownOnHome(id, data, !!charts)),
+              columns,
+            ).map((ids, i) => (
+              <View key={i} style={styles.column}>
+                {ids.map((id) => (
+                  <Fragment key={id}>{card(id, data)}</Fragment>
+                ))}
+              </View>
+            ))}
+          </View>
+        ) : data ? (
+          layout.map((id) => <Fragment key={id}>{card(id, data)}</Fragment>)
+        ) : null}
         {data && layout.length === 0 ? (
           <Section>
             <Text style={[styles.muted, { color: theme.textSecondary }]}>Every card is off Home.</Text>
@@ -141,7 +162,7 @@ export function Home() {
             </Pressable>
           </Section>
         ) : null}
-      </ScrollView>
+      </ScreenScrollView>
       <UndoBar />
       <Stack.Title large>Home</Stack.Title>
       <Stack.Toolbar placement="left">
@@ -154,6 +175,20 @@ export function Home() {
       </Stack.Toolbar>
     </>
   );
+}
+
+/**
+ * Whether a card has anything to show, as far as Home knows before drawing it, so two columns are
+ * dealt only cards that appear. Cards that load on their own can still turn out empty.
+ */
+function shownOnHome(id: HomeSectionId, data: Summary, charts: boolean): boolean {
+  if (id === 'waiting') return hasWaiting(data);
+  if (id === 'spending') return charts;
+  return true;
+}
+
+function hasWaiting(data: Summary): boolean {
+  return data.waiting.bankQueue > 0 || data.waiting.needsReview > 0;
 }
 
 function SafeToSpendCard({ data, bufferHere }: { data: Summary; bufferHere: boolean }) {
@@ -278,7 +313,7 @@ function Waiting({ data }: { data: Summary }) {
   const theme = useTheme();
   const router = useRouter();
   const { bankQueue, needsReview } = data.waiting;
-  if (bankQueue === 0 && needsReview === 0) return null;
+  if (!hasWaiting(data)) return null;
   const rows = [
     bankQueue > 0
       ? {
@@ -451,6 +486,8 @@ function NetWorthRow() {
 
 const styles = StyleSheet.create({
   content: { padding: Spacing.three, gap: Spacing.four, paddingBottom: Spacing.five },
+  columns: { flexDirection: 'row', alignItems: 'flex-start', gap: HOME_COLUMN_GAP },
+  column: { flex: 1, minWidth: 0, gap: Spacing.four },
   hero: { gap: Spacing.one },
   heroAmount: { fontSize: 40, fontWeight: '700', fontVariant: ['tabular-nums'] },
   muted: { fontSize: 15, lineHeight: 21 },

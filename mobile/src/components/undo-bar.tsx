@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { apiRequest } from '@/api/client';
 import { Radius, Spacing } from '@/constants/theme';
+import { useScreenPadding } from '@/hooks/use-screen-padding';
 import { useTheme } from '@/hooks/use-theme';
 import { useSession } from '@/session/session-provider';
 import { clearUndo, undoOfferId, useUndoOffer, type UndoOffer } from '@/state/undo-offer';
@@ -12,10 +13,17 @@ import { clearUndo, undoOfferId, useUndoOffer, type UndoOffer } from '@/state/un
 /** How long the bar stays; the server keeps a deleted entry for 15 minutes. */
 const SHOW_MS = 8_000;
 
-/** "Deleted Lunch · Undo" or "Added Lunch · Undo", floating over the screen for a few seconds. */
+/**
+ * "Deleted Lunch · Undo" or "Added Lunch · Undo", floating over the screen for a few seconds.
+ *
+ * The insets are the screen's own (`screenSafeArea`), so the bar sits above the tab bar when it is
+ * along the bottom, and clear of it when iPhone Duo puts it down the side; across, it lines up with
+ * the screen's content.
+ */
 export function UndoBar() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
+  const pad = useScreenPadding();
   const { session } = useSession();
   const client = useQueryClient();
   const offer = useUndoOffer();
@@ -58,7 +66,7 @@ export function UndoBar() {
   };
   return (
     <View
-      style={[styles.bar, { bottom: insets.bottom + 64, backgroundColor: theme.text }]}
+      style={[styles.bar, { bottom: insets.bottom + Spacing.three, left: pad.left, right: pad.right, backgroundColor: theme.text }]}
       accessibilityLiveRegion="polite">
       <Text style={[styles.text, { color: theme.background }]} numberOfLines={2}>
         {error?.id === id ? error.message : `${offer.kind === 'added' ? 'Added' : 'Deleted'} ${offer.label}`}
@@ -73,8 +81,6 @@ export function UndoBar() {
 const styles = StyleSheet.create({
   bar: {
     position: 'absolute',
-    left: Spacing.three,
-    right: Spacing.three,
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.three,

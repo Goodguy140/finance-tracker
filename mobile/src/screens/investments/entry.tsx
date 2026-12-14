@@ -4,7 +4,7 @@ import { SegmentedControl } from '@expo/ui/community/segmented-control';
 import { useRouter } from 'expo-router';
 import { Stack } from 'expo-router/stack';
 import { useState } from 'react';
-import { Alert, ScrollView, Text, TextInput } from 'react-native';
+import { Alert, Text, TextInput } from 'react-native';
 
 import { ApiError } from '@/api/client';
 import { useApiMutation } from '@/api/mutations';
@@ -12,6 +12,7 @@ import { errorText, useApiQuery } from '@/api/query';
 import type { InvestmentActivity, Investments } from '@/api/types';
 import { FormButton, FormField, formStyles } from '@/components/form';
 import { LoadState } from '@/components/load-state';
+import { ScreenScrollView } from '@/components/screen-scroll';
 import { Section } from '@/components/section';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useTheme } from '@/hooks/use-theme';
@@ -31,12 +32,12 @@ export function InvestmentEntry({ kind, id }: { kind: EntryKind; id: string | nu
   if (!query.data || (id && !item)) {
     return (
       <>
-        <ScrollView contentInsetAdjustmentBehavior="automatic" style={{ backgroundColor: theme.background }} contentContainerStyle={formStyles.content}>
+        <ScreenScrollView style={{ backgroundColor: theme.background }} contentContainerStyle={formStyles.content}>
           <LoadState
             loading={query.isPending}
             error={query.error ? errorText(query.error) : query.data ? 'This was deleted, or is no longer among the newest.' : null}
           />
-        </ScrollView>
+        </ScreenScrollView>
         <Stack.Title>{title}</Stack.Title>
       </>
     );
@@ -96,8 +97,7 @@ function EntryEditor({ kind, item, data, title }: { kind: EntryKind; item: Inves
 
   return (
     <>
-      <ScrollView
-        contentInsetAdjustmentBehavior="automatic"
+      <ScreenScrollView
         keyboardDismissMode="interactive"
         keyboardShouldPersistTaps="handled"
         style={{ backgroundColor: theme.background }}
@@ -162,7 +162,7 @@ function EntryEditor({ kind, item, data, title }: { kind: EntryKind; item: Inves
           </FormField>
         </Section>
         {item ? <FormButton label="Delete" destructive onPress={confirmDelete} disabled={busy} /> : null}
-      </ScrollView>
+      </ScreenScrollView>
       <Stack.Title>{title}</Stack.Title>
       <Stack.Toolbar placement="left">
         <Stack.Toolbar.Button onPress={() => router.back()}>Cancel</Stack.Toolbar.Button>

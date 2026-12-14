@@ -1,13 +1,14 @@
 import { DateTimePicker } from '@expo/ui/community/datetime-picker';
 import { Stack } from 'expo-router/stack';
 import { useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { useApiMutation } from '@/api/mutations';
 import { errorText, useApiQuery } from '@/api/query';
 import type { Reconcile } from '@/api/types';
 import { FormButton, FormField, formStyles } from '@/components/form';
 import { LoadState } from '@/components/load-state';
+import { ScreenScrollView } from '@/components/screen-scroll';
 import { Section } from '@/components/section';
 import { Spacing } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
@@ -32,9 +33,9 @@ export function ReconcileScreen({ id }: { id: string }) {
   if (!data) {
     return (
       <>
-        <ScrollView contentInsetAdjustmentBehavior="automatic" style={{ backgroundColor: theme.background }} contentContainerStyle={formStyles.content}>
+        <ScreenScrollView style={{ backgroundColor: theme.background }} contentContainerStyle={formStyles.content}>
           <LoadState loading={base.isPending} error={base.error ? errorText(base.error) : null} />
-        </ScrollView>
+        </ScreenScrollView>
         <Stack.Title>Reconcile</Stack.Title>
       </>
     );
@@ -97,8 +98,7 @@ function ReconcileForm({ id, data, note, onNote }: { id: string; data: Reconcile
 
   return (
     <>
-      <ScrollView
-        contentInsetAdjustmentBehavior="automatic"
+      <ScreenScrollView
         keyboardDismissMode="interactive"
         keyboardShouldPersistTaps="handled"
         style={{ backgroundColor: theme.background }}
@@ -211,7 +211,7 @@ function ReconcileForm({ id, data, note, onNote }: { id: string; data: Reconcile
             ))}
           </Section>
         ) : null}
-      </ScrollView>
+      </ScreenScrollView>
       <Stack.Title>Reconcile</Stack.Title>
     </>
   );

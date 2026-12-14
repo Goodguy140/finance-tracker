@@ -1,11 +1,12 @@
 import { useRouter } from 'expo-router';
 import { Stack } from 'expo-router/stack';
-import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 
 import { useApiMutation } from '@/api/mutations';
 import { errorText, useApiQuery } from '@/api/query';
 import type { OwedToYou } from '@/api/types';
 import { LoadState } from '@/components/load-state';
+import { ScreenScrollView } from '@/components/screen-scroll';
 import { Section } from '@/components/section';
 import { Spacing } from '@/constants/theme';
 import { usePullToRefresh } from '@/hooks/use-pull-to-refresh';
@@ -28,8 +29,7 @@ export function OwedToYouScreen() {
 
   return (
     <>
-      <ScrollView
-        contentInsetAdjustmentBehavior="automatic"
+      <ScreenScrollView
         style={{ backgroundColor: theme.background }}
         contentContainerStyle={styles.content}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}>
@@ -56,7 +56,7 @@ export function OwedToYouScreen() {
             ) : null}
           </>
         ) : null}
-      </ScrollView>
+      </ScreenScrollView>
       <Stack.Title>Owed to you</Stack.Title>
     </>
   );

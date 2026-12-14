@@ -1,6 +1,6 @@
 import { Stack } from 'expo-router/stack';
 import { useState } from 'react';
-import { Alert, RefreshControl, ScrollView, StyleSheet, Text } from 'react-native';
+import { Alert, RefreshControl, StyleSheet, Text } from 'react-native';
 
 import { useApiMutation } from '@/api/mutations';
 import { errorText, useApiQuery } from '@/api/query';
@@ -8,6 +8,7 @@ import type { Tag } from '@/api/types';
 import { formStyles } from '@/components/form';
 import { ListRow } from '@/components/list-row';
 import { LoadState } from '@/components/load-state';
+import { ScreenScrollView } from '@/components/screen-scroll';
 import { Section } from '@/components/section';
 import { Spacing } from '@/constants/theme';
 import { usePullToRefresh } from '@/hooks/use-pull-to-refresh';
@@ -92,8 +93,7 @@ export function TagsScreen() {
 
   return (
     <>
-      <ScrollView
-        contentInsetAdjustmentBehavior="automatic"
+      <ScreenScrollView
         style={{ backgroundColor: theme.background }}
         contentContainerStyle={styles.content}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}>
@@ -121,7 +121,7 @@ export function TagsScreen() {
             )}
           </Section>
         ) : null}
-      </ScrollView>
+      </ScreenScrollView>
       <Stack.Title>Tags</Stack.Title>
     </>
   );

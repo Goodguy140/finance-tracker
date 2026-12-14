@@ -3,13 +3,14 @@ import { SegmentedControl } from '@expo/ui/community/segmented-control';
 import { useRouter } from 'expo-router';
 import { Stack } from 'expo-router/stack';
 import { useState } from 'react';
-import { Alert, ScrollView, Text, TextInput } from 'react-native';
+import { Alert, Text, TextInput } from 'react-native';
 
 import { useApiMutation } from '@/api/mutations';
 import { errorText, useApiQuery } from '@/api/query';
 import type { CategoryDetail, Me } from '@/api/types';
 import { FormButton, FormField, formStyles } from '@/components/form';
 import { LoadState } from '@/components/load-state';
+import { ScreenScrollView } from '@/components/screen-scroll';
 import { Section } from '@/components/section';
 import { useTheme } from '@/hooks/use-theme';
 import {
@@ -48,12 +49,12 @@ export function EditCategory({ id }: { id: string | null }) {
   if (!categories || (id && !category)) {
     return (
       <>
-        <ScrollView contentInsetAdjustmentBehavior="automatic" style={{ backgroundColor: theme.background }} contentContainerStyle={formStyles.content}>
+        <ScreenScrollView style={{ backgroundColor: theme.background }} contentContainerStyle={formStyles.content}>
           <LoadState
             loading={!query.error && !categories}
             error={query.error ? errorText(query.error) : categories ? 'This category is gone. It may have been merged or deleted.' : null}
           />
-        </ScrollView>
+        </ScreenScrollView>
         <Stack.Title>{id ? 'Category' : 'New Category'}</Stack.Title>
       </>
     );
@@ -81,8 +82,7 @@ function NewCategory({ categories, currency }: { categories: CategoryDetail[]; c
 
   return (
     <>
-      <ScrollView
-        contentInsetAdjustmentBehavior="automatic"
+      <ScreenScrollView
         keyboardShouldPersistTaps="handled"
         style={{ backgroundColor: theme.background }}
         contentContainerStyle={formStyles.content}>
@@ -126,7 +126,7 @@ function NewCategory({ categories, currency }: { categories: CategoryDetail[]; c
             </FormField>
           </Section>
         ) : null}
-      </ScrollView>
+      </ScreenScrollView>
       <Stack.Title>New Category</Stack.Title>
       <Stack.Toolbar placement="left">
         <Stack.Toolbar.Button onPress={() => router.back()}>Cancel</Stack.Toolbar.Button>
@@ -194,8 +194,7 @@ function CategoryEditor({ category, categories }: { category: CategoryDetail; ca
 
   return (
     <>
-      <ScrollView
-        contentInsetAdjustmentBehavior="automatic"
+      <ScreenScrollView
         keyboardDismissMode="interactive"
         keyboardShouldPersistTaps="handled"
         style={{ backgroundColor: theme.background }}
@@ -266,7 +265,7 @@ function CategoryEditor({ category, categories }: { category: CategoryDetail; ca
           ) : null}
           <FormButton label="Delete Category" destructive onPress={confirmDelete} disabled={busy} />
         </Section>
-      </ScrollView>
+      </ScreenScrollView>
       <Stack.Title>{category.name}</Stack.Title>
       <Stack.Toolbar placement="left">
         <Stack.Toolbar.Button onPress={() => router.back()}>Cancel</Stack.Toolbar.Button>

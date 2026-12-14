@@ -1,12 +1,13 @@
 import { useRouter } from 'expo-router';
 import { Stack } from 'expo-router/stack';
 import { useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 
 import { errorText, useApiQuery } from '@/api/query';
 import type { CategoryTrend } from '@/api/types';
 import { LoadState } from '@/components/load-state';
 import { MonthBars } from '@/components/month-bars';
+import { ScreenScrollView } from '@/components/screen-scroll';
 import { Section } from '@/components/section';
 import { Spacing } from '@/constants/theme';
 import { usePullToRefresh } from '@/hooks/use-pull-to-refresh';
@@ -34,14 +35,13 @@ export function CategoryScreen({ id, merchantRoute, editBudget }: { id: string; 
 
   return (
     <>
-      <ScrollView
-        contentInsetAdjustmentBehavior="automatic"
+      <ScreenScrollView
         style={{ backgroundColor: theme.background }}
         contentContainerStyle={styles.content}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}>
         <LoadState loading={query.isPending} error={query.error && !trend ? errorText(query.error) : null} />
         {trend ? <Trend trend={trend} onPayee={(key) => router.push({ pathname: merchantRoute, params: { key } })} /> : null}
-      </ScrollView>
+      </ScreenScrollView>
       <Stack.Title>{trend?.name ?? 'Category'}</Stack.Title>
       {editBudget && trend?.kind === 'expense' ? (
         <Stack.Toolbar placement="right">

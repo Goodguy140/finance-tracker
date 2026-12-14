@@ -1,13 +1,14 @@
 import { useRouter } from 'expo-router';
 import { Stack } from 'expo-router/stack';
 import { useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 
 import { errorText, useApiQuery } from '@/api/query';
 import type { Me, Reports, ReportMerchant, Tag } from '@/api/types';
 import { GroupBars } from '@/components/group-bars';
 import { LoadState } from '@/components/load-state';
 import { RangePicker } from '@/components/range-picker';
+import { ScreenScrollView } from '@/components/screen-scroll';
 import { Section } from '@/components/section';
 import { Spacing } from '@/constants/theme';
 import { usePullToRefresh } from '@/hooks/use-pull-to-refresh';
@@ -58,8 +59,7 @@ export function ReportsScreen(props: { period?: string; tagId?: string }) {
 
   return (
     <>
-      <ScrollView
-        contentInsetAdjustmentBehavior="automatic"
+      <ScreenScrollView
         style={{ backgroundColor: theme.background }}
         contentContainerStyle={styles.content}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}>
@@ -88,7 +88,7 @@ export function ReportsScreen(props: { period?: string; tagId?: string }) {
         ) : null}
         <LoadState loading={query.isPending} error={query.error && !data ? errorText(query.error) : null} />
         {data ? <Report data={data} onCategory={(id) => router.push({ pathname: '/category', params: { id } })} onPayee={(key) => router.push({ pathname: '/merchant', params: { key } })} /> : null}
-      </ScrollView>
+      </ScreenScrollView>
       <Stack.Title>Reports</Stack.Title>
       <Stack.Toolbar placement="right">
         <Stack.Toolbar.Menu icon="calendar" accessibilityLabel="Pick the period">

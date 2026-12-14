@@ -4,13 +4,14 @@ import { SegmentedControl } from '@expo/ui/community/segmented-control';
 import { useRouter } from 'expo-router';
 import { Stack } from 'expo-router/stack';
 import { useState } from 'react';
-import { Alert, ScrollView, Switch, Text, TextInput } from 'react-native';
+import { Alert, Switch, Text, TextInput } from 'react-native';
 
 import { useApiMutation } from '@/api/mutations';
 import { errorText, useApiQuery, useRememberedQuery } from '@/api/query';
 import type { Account, Category, RecurringList, RecurringPrefill, RecurringRule } from '@/api/types';
 import { FormButton, FormField, formStyles } from '@/components/form';
 import { LoadState } from '@/components/load-state';
+import { ScreenScrollView } from '@/components/screen-scroll';
 import { Section } from '@/components/section';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useTheme } from '@/hooks/use-theme';
@@ -60,9 +61,9 @@ export function EditRule({ id, prefill = null }: { id: string | null; prefill?: 
   if (!ready || problem) {
     return (
       <>
-        <ScrollView contentInsetAdjustmentBehavior="automatic" style={{ backgroundColor: theme.background }} contentContainerStyle={formStyles.content}>
+        <ScreenScrollView style={{ backgroundColor: theme.background }} contentContainerStyle={formStyles.content}>
           <LoadState loading={!failed && !ready} error={failed ? errorText(failed) : problem} />
-        </ScrollView>
+        </ScreenScrollView>
         <Stack.Title>{id ? 'Recurring' : 'New recurring'}</Stack.Title>
       </>
     );
@@ -150,8 +151,7 @@ function RuleEditor({
 
   return (
     <>
-      <ScrollView
-        contentInsetAdjustmentBehavior="automatic"
+      <ScreenScrollView
         keyboardDismissMode="interactive"
         keyboardShouldPersistTaps="handled"
         style={{ backgroundColor: theme.background }}
@@ -330,7 +330,7 @@ function RuleEditor({
             <FormButton label="Delete Rule" destructive onPress={confirmDelete} disabled={busy} />
           </>
         ) : null}
-      </ScrollView>
+      </ScreenScrollView>
       <Stack.Title>{rule ? rule.name : 'New recurring'}</Stack.Title>
       <Stack.Toolbar placement="left">
         <Stack.Toolbar.Button onPress={() => router.back()}>Cancel</Stack.Toolbar.Button>

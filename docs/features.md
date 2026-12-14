@@ -595,6 +595,14 @@ build).
 - Tabs (`src/app/(tabs)/_layout.tsx`, native tab bar): Home, Transactions, Review (badged with the
   bank rows waiting), Budgets, Settings. Data is cached and
   refetched when the app comes back to the front (`src/api/query.tsx`, TanStack Query)
+- iPhone Duo and other screen shapes: every screen keeps its content clear of what iOS puts along
+  either side (on iPhone Duo, the strip of status bar, Dynamic Island, toolbar buttons and tab bar;
+  in Split View it can be on the left), with iOS's margin inside it, 16 points closed and 20 open.
+  Open, lists, forms and sheets stay a readable width, centred, and Home shows its cards in two
+  columns when each can be phone-width (held sideways), dealt in the Edit Home order; the spending
+  chart grows taller on a wide card. Each screen reads its own safe-area insets (a
+  `SafeAreaProvider` per screen, `screenSafeArea`). `src/components/screen-scroll.tsx`,
+  `src/hooks/use-screen-padding.ts`, `src/utils/screen-layout.ts`
 - Home: safe to spend for the month (the website's number and breakdown), bank rows and entries
   waiting for review (open the Review tab and Transactions' Needs review), budgets at 80% or more with the month's total,
   and bills and pay due in the next 7 days, overdue ones flagged. One call, `GET /api/v1/summary`

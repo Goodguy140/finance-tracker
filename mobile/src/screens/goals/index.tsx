@@ -1,11 +1,12 @@
 import { useRouter } from 'expo-router';
 import { Stack } from 'expo-router/stack';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 
 import { errorText, useApiQuery } from '@/api/query';
 import type { Me, SavingsGoals } from '@/api/types';
 import { FormButton } from '@/components/form';
 import { LoadState } from '@/components/load-state';
+import { ScreenScrollView } from '@/components/screen-scroll';
 import { Section } from '@/components/section';
 import { Spacing } from '@/constants/theme';
 import { usePullToRefresh } from '@/hooks/use-pull-to-refresh';
@@ -26,8 +27,7 @@ export function GoalsScreen() {
 
   return (
     <>
-      <ScrollView
-        contentInsetAdjustmentBehavior="automatic"
+      <ScreenScrollView
         style={{ backgroundColor: theme.background }}
         contentContainerStyle={styles.content}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}>
@@ -59,7 +59,7 @@ export function GoalsScreen() {
           </Pressable>
         ))}
         {data && editable ? <FormButton label="Add a Goal" onPress={add} /> : null}
-      </ScrollView>
+      </ScreenScrollView>
       <Stack.Title>Savings goals</Stack.Title>
       {editable ? (
         <Stack.Toolbar placement="right">

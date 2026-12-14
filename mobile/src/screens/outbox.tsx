@@ -2,9 +2,10 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { Stack } from 'expo-router/stack';
 import { useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { sendPending } from '@/api/outbox-sender';
+import { ScreenScrollView } from '@/components/screen-scroll';
 import { Section } from '@/components/section';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -45,7 +46,7 @@ export function Outbox() {
 
   return (
     <>
-      <ScrollView contentInsetAdjustmentBehavior="automatic" style={{ backgroundColor: theme.background }} contentContainerStyle={styles.content}>
+      <ScreenScrollView style={{ backgroundColor: theme.background }} contentContainerStyle={styles.content}>
         {note ? <Text style={[styles.body, { color: theme.textSecondary }]}>{note}</Text> : null}
         {items.length === 0 ? (
           <Section>
@@ -74,7 +75,7 @@ export function Outbox() {
             ))}
           </Section>
         )}
-      </ScrollView>
+      </ScreenScrollView>
       <Stack.Title>Waiting to send</Stack.Title>
       <Stack.Toolbar placement="left">
         <Stack.Toolbar.Button onPress={() => router.back()}>Done</Stack.Toolbar.Button>

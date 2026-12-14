@@ -3,13 +3,14 @@ import { SegmentedControl } from '@expo/ui/community/segmented-control';
 import { useRouter } from 'expo-router';
 import { Stack } from 'expo-router/stack';
 import { useState } from 'react';
-import { Alert, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { Alert, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 
 import { useApiMutation } from '@/api/mutations';
 import { errorText, useApiQuery, useRememberedQuery } from '@/api/query';
 import type { Account, Category, RuleDetail } from '@/api/types';
 import { FormButton, FormField, formStyles } from '@/components/form';
 import { LoadState } from '@/components/load-state';
+import { ScreenScrollView } from '@/components/screen-scroll';
 import { Section } from '@/components/section';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -39,9 +40,9 @@ export function EditRule({ id }: { id: string }) {
     const error = detail.error ?? categories.error ?? accounts.error;
     return (
       <>
-        <ScrollView contentInsetAdjustmentBehavior="automatic" style={{ backgroundColor: theme.background }} contentContainerStyle={formStyles.content}>
+        <ScreenScrollView style={{ backgroundColor: theme.background }} contentContainerStyle={formStyles.content}>
           <LoadState loading={!error} error={error ? errorText(error) : null} />
-        </ScrollView>
+        </ScreenScrollView>
         <Stack.Title>Rule</Stack.Title>
         <Stack.Toolbar placement="left">
           <Stack.Toolbar.Button onPress={() => router.back()}>Cancel</Stack.Toolbar.Button>
@@ -129,8 +130,7 @@ function RuleEditor({ detail, categories, accounts }: { detail: RuleDetail; cate
 
   return (
     <>
-      <ScrollView
-        contentInsetAdjustmentBehavior="automatic"
+      <ScreenScrollView
         keyboardDismissMode="interactive"
         keyboardShouldPersistTaps="handled"
         style={{ backgroundColor: theme.background }}
@@ -234,7 +234,7 @@ function RuleEditor({ detail, categories, accounts }: { detail: RuleDetail; cate
           />
         ) : null}
         <FormButton label="Delete Rule" destructive onPress={confirmDelete} disabled={busy} />
-      </ScrollView>
+      </ScreenScrollView>
       <Stack.Title>{`Rule ${rule.position}`}</Stack.Title>
       <Stack.Toolbar placement="left">
         <Stack.Toolbar.Button onPress={() => router.back()}>Cancel</Stack.Toolbar.Button>

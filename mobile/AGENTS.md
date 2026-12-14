@@ -12,6 +12,15 @@ ignore it. Read `README.md` here for how sign-in and TestFlight builds work.
 - **Settings-style lists use `<Section list>` with `ListRow`** (`src/components/list-row.tsx`), never
   tinted text with a `›`: a grey chevron opens a screen, a grey arrow leaves the app, a tinted label
   acts in place, and red is for destructive. Switches and text go in the same section as plain children.
+- **A screen's scroll view is `ScreenScrollView`** (`src/components/screen-scroll.tsx`;
+  `GestureScreenScrollView` for swipe rows, `useScreenPadding` for a `SectionList`), never a bare
+  `ScrollView` padded from the screen edge. On iPhone Duo iOS puts the status bar, Dynamic Island,
+  toolbar buttons and tab bar in a strip down one side, which is a left or right safe-area inset a
+  scroll view does not apply itself; `ScreenScrollView` pads past it and keeps content a readable
+  width on the open screen. Every screen has its own `SafeAreaProvider` (`screenSafeArea`, the
+  stacks' `screenLayout`), so `useSafeAreaInsets` in a screen is that screen's, tab bar included.
+  Size things from the space a screen has (`useSafeAreaFrame`, `onLayout`), never from the device
+  or `Dimensions`.
 - **The app talks only to `/api/v1`** with a device token (`ftd_…`, `src/lib/app-devices.ts` on
   the server). A new screen that needs data the API does not have needs a server route first, with
   its own tests, in the same or an earlier pull request.

@@ -1,13 +1,14 @@
 import { useRouter } from 'expo-router';
 import { Stack } from 'expo-router/stack';
 import { useState } from 'react';
-import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 
 import { useApiMutation } from '@/api/mutations';
 import { errorText, useApiQuery } from '@/api/query';
 import type { AccountPage, Me, RegisterRow } from '@/api/types';
 import { LoadState } from '@/components/load-state';
 import { ProgressBar } from '@/components/progress-bar';
+import { ScreenScrollView } from '@/components/screen-scroll';
 import { Section } from '@/components/section';
 import { Spacing } from '@/constants/theme';
 import { usePullToRefresh } from '@/hooks/use-pull-to-refresh';
@@ -43,8 +44,7 @@ export function Account({ id }: { id: string }) {
 
   return (
     <>
-      <ScrollView
-        contentInsetAdjustmentBehavior="automatic"
+      <ScreenScrollView
         style={{ backgroundColor: theme.background }}
         contentContainerStyle={styles.content}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}>
@@ -141,7 +141,7 @@ export function Account({ id }: { id: string }) {
             ) : null}
           </>
         ) : null}
-      </ScrollView>
+      </ScreenScrollView>
       <Stack.Title>{data?.account.name ?? 'Account'}</Stack.Title>
       {editable && data?.settings ? (
         <Stack.Toolbar placement="right">

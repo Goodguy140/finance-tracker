@@ -1,6 +1,7 @@
 import { SymbolView } from 'expo-symbols';
 import { useEffect } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -10,6 +11,7 @@ import { useSession } from '@/session/session-provider';
 /** Shown instead of the app while it is locked; asks for Face ID straight away. */
 export function Locked() {
   const theme = useTheme();
+  const insets = useSafeAreaInsets();
   const { method, unlock } = useAppLock();
   const { signOut } = useSession();
 
@@ -18,7 +20,12 @@ export function Locked() {
   }, [unlock]);
 
   return (
-    <View style={[styles.screen, { backgroundColor: theme.background }]}>
+    // Centred in the space beside iPhone Duo's side strip, not under it.
+    <View
+      style={[
+        styles.screen,
+        { backgroundColor: theme.background, paddingLeft: insets.left + Spacing.four, paddingRight: insets.right + Spacing.four },
+      ]}>
       <SymbolView name={method === 'Touch ID' ? 'touchid' : method === 'Face ID' ? 'faceid' : 'lock.fill'} size={56} tintColor={theme.tint} />
       <Text style={[styles.title, { color: theme.text }]}>Finances is locked</Text>
       <Pressable

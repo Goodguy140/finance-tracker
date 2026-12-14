@@ -1,11 +1,12 @@
 import { useRouter } from 'expo-router';
 import { Stack } from 'expo-router/stack';
-import { RefreshControl, ScrollView, StyleSheet, Text } from 'react-native';
+import { RefreshControl, StyleSheet, Text } from 'react-native';
 
 import { errorText, useApiQuery } from '@/api/query';
 import type { RuleList } from '@/api/types';
 import { ListRow } from '@/components/list-row';
 import { LoadState } from '@/components/load-state';
+import { ScreenScrollView } from '@/components/screen-scroll';
 import { Section } from '@/components/section';
 import { Spacing } from '@/constants/theme';
 import { usePullToRefresh } from '@/hooks/use-pull-to-refresh';
@@ -25,8 +26,7 @@ export function RuleListScreen() {
 
   return (
     <>
-      <ScrollView
-        contentInsetAdjustmentBehavior="automatic"
+      <ScreenScrollView
         style={{ backgroundColor: theme.background }}
         contentContainerStyle={styles.content}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}>
@@ -60,7 +60,7 @@ export function RuleListScreen() {
         <Section list>
           <ListRow label="Suggested Rules" onPress={() => router.push('/settings/rules')} />
         </Section>
-      </ScrollView>
+      </ScreenScrollView>
       <Stack.Title>Rules</Stack.Title>
       <Stack.Toolbar placement="right">
         <Stack.Toolbar.Button icon="plus" accessibilityLabel="New rule" onPress={() => router.push('/transaction-rule')} />

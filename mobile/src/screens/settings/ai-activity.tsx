@@ -3,7 +3,7 @@ import { useInfiniteQuery } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Stack } from 'expo-router/stack';
 import { useState, type ReactElement } from 'react';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 
 import { apiGet } from '@/api/client';
 import { errorText, useApiQuery } from '@/api/query';
@@ -11,6 +11,7 @@ import type { Me } from '@/api/types';
 import { FormButton, formStyles } from '@/components/form';
 import { ListRow } from '@/components/list-row';
 import { LoadState } from '@/components/load-state';
+import { ScreenScrollView } from '@/components/screen-scroll';
 import { Section } from '@/components/section';
 import { Spacing } from '@/constants/theme';
 import { usePullToRefresh } from '@/hooks/use-pull-to-refresh';
@@ -156,8 +157,7 @@ export function AiActivityScreen() {
   const days = aiActivityDays(entries);
   return (
     <>
-      <ScrollView
-        contentInsetAdjustmentBehavior="automatic"
+      <ScreenScrollView
         style={{ backgroundColor: theme.background }}
         contentContainerStyle={formStyles.content}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void onRefresh()} />}>
@@ -191,7 +191,7 @@ export function AiActivityScreen() {
             disabled={query.isFetchingNextPage}
           />
         ) : null}
-      </ScrollView>
+      </ScreenScrollView>
       <Stack.Title>{typeof params.name === 'string' && params.name ? params.name : 'AI Activity'}</Stack.Title>
     </>
   );

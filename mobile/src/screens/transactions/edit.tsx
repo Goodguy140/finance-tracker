@@ -3,13 +3,14 @@ import { Host, Picker } from '@expo/ui';
 import { useRouter } from 'expo-router';
 import { Stack } from 'expo-router/stack';
 import { useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput } from 'react-native';
+import { Alert, Pressable, StyleSheet, Switch, Text, TextInput } from 'react-native';
 
 import { useApiMutation } from '@/api/mutations';
 import { errorText, useApiQuery } from '@/api/query';
 import type { Account, Category, Me, TransactionDetail } from '@/api/types';
 import { FormButton, FormField, formStyles } from '@/components/form';
 import { LoadState } from '@/components/load-state';
+import { ScreenScrollView } from '@/components/screen-scroll';
 import { Section } from '@/components/section';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useTheme } from '@/hooks/use-theme';
@@ -51,9 +52,9 @@ export function EditTransaction({ id }: { id: string }) {
   if (!row || !categories.data || !accounts.data) {
     return (
       <>
-        <ScrollView contentInsetAdjustmentBehavior="automatic" style={{ backgroundColor: theme.background }} contentContainerStyle={formStyles.content}>
+        <ScreenScrollView style={{ backgroundColor: theme.background }} contentContainerStyle={formStyles.content}>
           <LoadState loading={!failed} error={failed ? errorText(failed) : null} />
-        </ScrollView>
+        </ScreenScrollView>
         <Stack.Title>Transaction</Stack.Title>
       </>
     );
@@ -177,8 +178,7 @@ function Editor({ row, categories, accounts }: { row: TransactionDetail; categor
 
   return (
     <>
-      <ScrollView
-        contentInsetAdjustmentBehavior="automatic"
+      <ScreenScrollView
         keyboardDismissMode="interactive"
         style={{ backgroundColor: theme.background }}
         contentContainerStyle={formStyles.content}>
@@ -367,7 +367,7 @@ function Editor({ row, categories, accounts }: { row: TransactionDetail; categor
           />
         ) : null}
         <FormButton label="Delete" destructive onPress={confirmDelete} disabled={busy} />
-      </ScrollView>
+      </ScreenScrollView>
       <Stack.Title>{transactionName(row)}</Stack.Title>
       <Stack.Toolbar placement="right">
         <Stack.Toolbar.Button variant="done" disabled={!dirty || busy} onPress={submit}>

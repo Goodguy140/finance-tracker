@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
 
 import { useTheme } from '@/hooks/use-theme';
+import { chartHeight } from '@/utils/screen-layout';
 import {
   axisAmount,
   dashedSegments,
@@ -45,6 +46,7 @@ export function LineChart(props: {
   dayCount: number;
   /** What to write under a tick, when it isn't the day number ("Mar", "Nov 6"). */
   tickLabel?: (day: number) => string;
+  /** The plot's height on a phone; a wider chart (the open iPhone Duo) grows taller (`chartHeight`). */
   height: number;
   selected: number | null;
   onSelect: (index: number | null) => void;
@@ -54,7 +56,8 @@ export function LineChart(props: {
   const theme = useTheme();
   const [width, setWidth] = useState(0);
   const plotWidth = Math.max(width - AXIS_WIDTH, 0);
-  const { height, maxCents, dayCount } = props;
+  const { maxCents, dayCount } = props;
+  const height = chartHeight(width, props.height);
   const xOf = (index: number) => (dayCount <= 1 ? 0 : (index / (dayCount - 1)) * plotWidth);
   const pick = (x: number) => props.onSelect(dayIndexAt(x, plotWidth, dayCount));
   const hold = useRef<ReturnType<typeof setTimeout> | null>(null);

@@ -1,10 +1,11 @@
 import { useRouter } from 'expo-router';
 import { Stack } from 'expo-router/stack';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 
 import { errorText, useApiQuery } from '@/api/query';
 import type { Account, Me, NetWorth, NetWorthAccount } from '@/api/types';
 import { LoadState } from '@/components/load-state';
+import { ScreenScrollView } from '@/components/screen-scroll';
 import { Section } from '@/components/section';
 import { Spacing } from '@/constants/theme';
 import { usePullToRefresh } from '@/hooks/use-pull-to-refresh';
@@ -34,8 +35,7 @@ export function Accounts() {
 
   return (
     <>
-      <ScrollView
-        contentInsetAdjustmentBehavior="automatic"
+      <ScreenScrollView
         style={{ backgroundColor: theme.background }}
         contentContainerStyle={styles.content}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}>
@@ -109,7 +109,7 @@ export function Accounts() {
             Balances are the latest from your bank, a portfolio snapshot or one you entered.
           </Text>
         ) : null}
-      </ScrollView>
+      </ScreenScrollView>
       <Stack.Title>Accounts</Stack.Title>
       {editable ? (
         <Stack.Toolbar placement="right">

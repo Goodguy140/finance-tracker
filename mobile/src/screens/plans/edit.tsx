@@ -4,13 +4,14 @@ import { SegmentedControl } from '@expo/ui/community/segmented-control';
 import { useRouter } from 'expo-router';
 import { Stack } from 'expo-router/stack';
 import { useState } from 'react';
-import { Alert, ScrollView, Text, TextInput } from 'react-native';
+import { Alert, Text, TextInput } from 'react-native';
 
 import { useApiMutation } from '@/api/mutations';
 import { errorText, useApiQuery, useRememberedQuery } from '@/api/query';
 import type { Account, Category, Plan, PlanList } from '@/api/types';
 import { FormButton, FormField, formStyles } from '@/components/form';
 import { LoadState } from '@/components/load-state';
+import { ScreenScrollView } from '@/components/screen-scroll';
 import { Section } from '@/components/section';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useTheme } from '@/hooks/use-theme';
@@ -39,12 +40,12 @@ export function EditPlan({ id }: { id: string | null }) {
   if (!ready || (id && !plan)) {
     return (
       <>
-        <ScrollView contentInsetAdjustmentBehavior="automatic" style={{ backgroundColor: theme.background }} contentContainerStyle={formStyles.content}>
+        <ScreenScrollView style={{ backgroundColor: theme.background }} contentContainerStyle={formStyles.content}>
           <LoadState
             loading={!failed && !(id && plans.data && !plan)}
             error={failed ? errorText(failed) : id && plans.data && !plan ? 'This plan has happened or was removed.' : null}
           />
-        </ScrollView>
+        </ScreenScrollView>
         <Stack.Title>{id ? 'Plan' : 'New plan'}</Stack.Title>
       </>
     );
@@ -82,8 +83,7 @@ function PlanEditor({ plan, categories, accounts }: { plan: Plan | null; categor
 
   return (
     <>
-      <ScrollView
-        contentInsetAdjustmentBehavior="automatic"
+      <ScreenScrollView
         keyboardDismissMode="interactive"
         keyboardShouldPersistTaps="handled"
         style={{ backgroundColor: theme.background }}
@@ -166,7 +166,7 @@ function PlanEditor({ plan, categories, accounts }: { plan: Plan | null; categor
           />
         </Section>
         {plan ? <FormButton label="Remove Plan" destructive onPress={confirmRemove} disabled={busy} /> : null}
-      </ScrollView>
+      </ScreenScrollView>
       <Stack.Title>{plan ? plan.name : 'New plan'}</Stack.Title>
       <Stack.Toolbar placement="left">
         <Stack.Toolbar.Button onPress={() => router.back()}>Cancel</Stack.Toolbar.Button>
