@@ -70,8 +70,13 @@ const realDate = (field: string) =>
     .regex(YMD, `${field} must be YYYY-MM-DD`)
     .refine((value) => ymdFromDateUtc(dateFromYmd(value)) === value, `${field} is not a calendar date`);
 
-/** One `mcp_change` row: which tool, from which app and connection, on what. */
+/**
+ * One `mcp_change` row: which tool, from which app and connection, on what. What it names also
+ * goes on the call's line in the person's AI activity log.
+ */
 async function audit(caller: ToolCaller, tool: string, target: { type: string; id: string }, metadata: Record<string, unknown>) {
+  caller.trail?.targets.push(target);
+  if (Object.keys(metadata).length > 0) caller.trail?.details.push(metadata);
   await recordAuditLog(prisma, {
     userId: caller.user.id,
     action: AUDIT_ACTIONS.mcp_change,

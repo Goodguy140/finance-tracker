@@ -22,7 +22,7 @@ export default async function SecuritySettingsPage({ searchParams }: { searchPar
   const { user, mfa, inactivityLock } = await requireLoadedUser();
   const sp = await searchParams;
   const linkedRaw = Array.isArray(sp.linked) ? sp.linked[0] : sp.linked;
-  const [passkeys, recoveryCodesRemaining, authAccounts, googleProvider, authentikProvider, totp, appDevices, aiApps, aiEnabled] = await Promise.all([
+  const [passkeys, recoveryCodesRemaining, authAccounts, googleProvider, authentikProvider, totp, appDevices, aiApps, aiEnabled, aiActivity] = await Promise.all([
     prisma.webAuthnCredential.findMany({
       where: { userId: user.id },
       orderBy: { createdAt: "asc" },
@@ -36,6 +36,7 @@ export default async function SecuritySettingsPage({ searchParams }: { searchPar
     listAppDevices(user.id),
     listMcpConnections(user.id),
     getMcpConnectorsEnabled(),
+    prisma.mcpToolCall.findFirst({ where: { userId: user.id }, select: { id: true } }),
   ]);
   const linkedProviders = [...new Set(authAccounts.map((a) => a.provider))];
   const hasPassword = user.passwordHash != null;
@@ -87,7 +88,7 @@ export default async function SecuritySettingsPage({ searchParams }: { searchPar
           }))}
         />
       </SettingsCard>
-      {aiEnabled || aiApps.length > 0 ? (
+      {aiEnabled || aiApps.length > 0 || aiActivity ? (
         <SettingsCard
           id="connected-ai-apps"
           title="Connected AI apps"
@@ -95,6 +96,7 @@ export default async function SecuritySettingsPage({ searchParams }: { searchPar
         >
           <ConnectedAiApps
             enabled={aiEnabled}
+            hasActivity={aiActivity !== null}
             idleDays={MCP_CONNECTION_IDLE_DAYS}
             connections={aiApps.map((c) => ({
               id: c.id,

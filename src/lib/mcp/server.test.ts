@@ -787,6 +787,54 @@ describe("/api/mcp", () => {
   });
 });
 
+describe("AI activity log", () => {
+  it("logs every call: a read's row counts but not its answer, a change's old and new values, a refusal, and only for its owner", async () => {
+    const { token, user, transaction, connection } = await personWithConnection("Tim Hortons", "finance:read finance:write");
+    const other = await personWithConnection("Someone else's");
+    await callTool(other.token, "search_transactions", {});
+
+    await callTool(token, "search_transactions", { query: "Tim" });
+    await callTool(token, "update_transaction", { transactionId: transaction.id, amountCents: 650, note: "large" });
+    await db.mcpConnection.update({ where: { id: connection.id }, data: { scopes: "finance:read" } });
+    const reader = { user, connectionId: connection.id, app: "claude.ai", appLabel: "Claude (claude.ai)", scopes: ["finance:read"], headers: new Headers() };
+    await mcp.runTool(mcp.ALL_TOOLS.find((t) => t.name === "add_transaction")!, reader, { type: "expense", amountCents: 100, title: "No" });
+
+    const { loadMcpActivity } = await import("./activity-data");
+    const page = await loadMcpActivity(db, user.id);
+    expect(page.entries.map((e) => [e.tool, e.writes, e.ok])).toEqual([
+      ["add_transaction", true, false],
+      ["update_transaction", true, true],
+      ["search_transactions", false, true],
+    ]);
+    const [refused, changed, read] = page.entries;
+    expect(refused.error).toContain("can only read");
+    expect(changed).toMatchObject({
+      app: "Claude (claude.ai)",
+      title: "Change an entry",
+      args: { transactionId: transaction.id, amountCents: 650, note: "large" },
+      changes: [
+        { field: "amountCents", before: 525, after: 650 },
+        { field: "note", before: null, after: "large" },
+      ],
+      targets: [{ type: "transaction", id: transaction.id, label: "Tim Hortons" }],
+    });
+    expect(read.counts).toEqual({ transactions: 1 });
+    const stored = await db.mcpToolCall.findFirstOrThrow({ where: { id: read.id } });
+    expect(JSON.stringify(stored)).not.toContain("Tim Hortons");
+
+    expect((await loadMcpActivity(db, user.id, { changesOnly: true })).entries).toHaveLength(2);
+    expect((await loadMcpActivity(db, user.id, { appId: other.connection.id })).entries).toEqual([]);
+    const firstPage = await loadMcpActivity(db, user.id, { limit: 2 });
+    expect((await loadMcpActivity(db, user.id, { limit: 2, before: firstPage.nextCursor })).entries.map((e) => e.tool)).toEqual(["search_transactions"]);
+
+    // Cut off, the app's log stays, named as it was.
+    await db.mcpConnection.delete({ where: { id: connection.id } });
+    const after = await loadMcpActivity(db, user.id);
+    expect(after.entries).toHaveLength(3);
+    expect(after.apps).toEqual([{ id: connection.id, label: "Claude (claude.ai)", kind: "connection", connected: false }]);
+  });
+});
+
 describe("runTool", () => {
   it("refuses a write tool for a read-only connection even if nothing in front of it did", async () => {
     const { user, connection } = await personWithConnection("Tim Hortons");

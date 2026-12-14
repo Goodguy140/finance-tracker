@@ -181,3 +181,13 @@ export async function setAppAiServerSwitch(
   if (!result.ok) return { ok: false, status: 409, error: result.error };
   return result;
 }
+
+/** `GET /api/v1/app/ai/activity`'s query, and the website page's: anything unreadable is ignored. */
+export function parseActivityQuery(params: URLSearchParams): { appId: string | null; changesOnly: boolean; before: string | null } {
+  const short = (value: string | null) => (value && value.length <= 100 ? value : null);
+  return {
+    appId: short(params.get("app")),
+    changesOnly: params.get("changes") === "1",
+    before: short(params.get("before")),
+  };
+}

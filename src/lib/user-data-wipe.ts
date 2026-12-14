@@ -35,6 +35,9 @@ export async function wipeUserFinancialData(tx: Prisma.TransactionClient, userId
   // restored file) with figures that no longer exist.
   await tx.financialScoreSnapshot.deleteMany(where);
   await tx.monthClose.deleteMany(where);
+  // The AI activity log keeps small copies of entries (an add's title and amount, an edit's old
+  // values), which should not outlive the records themselves.
+  await tx.mcpToolCall.deleteMany(where);
   // Plaid rows reference Transaction and Account, so they go before both. Staged rows and
   // items are dropped outright rather than kept: a bank connection is not financial
   // history, and leaving stale cursors behind would make a later re-link re-propose

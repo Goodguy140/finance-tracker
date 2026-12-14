@@ -19,11 +19,14 @@ import {
 import { CHART_VIEW_HTML, CHART_VIEW_MIME_TYPE, CHART_VIEW_URI } from "@/lib/mcp/chart-view";
 import { SHOW_CHART_TOOL } from "@/lib/mcp/charts";
 import { mcpResourceUrl, mcpResourceMetadataUrl, MCP_SCOPES } from "@/lib/mcp/config";
+import { diffSnapshots, newActivityTrail, recordMcpToolCall } from "@/lib/mcp/activity";
+import { hasSnapshot, snapshotFor } from "@/lib/mcp/activity-snapshots";
 import { authenticateMcpAccessToken } from "@/lib/mcp/oauth";
 import { PROMPTS, promptResult } from "@/lib/mcp/prompts";
 import { READ_TOOLS, type McpToolDefinition, type ToolOutcome } from "@/lib/mcp/read-tools";
 import { WRITE_TOOLS } from "@/lib/mcp/write-tools";
 import { getMcpConnectorsEnabled } from "@/lib/ops-settings";
+import { prisma } from "@/lib/prisma";
 import { enforceSlidingWindowRateLimit, RateLimitExceededError } from "@/lib/rate-limit";
 
 /**
@@ -79,6 +82,8 @@ export type McpPrincipal = {
   scopes: readonly string[];
   headers: Headers;
   kind?: McpCallerKind;
+  /** What the AI activity log calls the app, which it keeps after the connection or token is gone. */
+  appLabel?: string;
 };
 
 /**
@@ -131,25 +136,61 @@ export function toolResult(outcome: ToolOutcome, { structured = false } = {}): C
 
 /**
  * Runs one tool for one connection: the scope (again: the SDK's scope challenge answers first,
- * but a write must never depend on it alone), its own rate limit, then the tool.
+ * but a write must never depend on it alone), its own rate limit, then the tool. Every call,
+ * refused or not, goes on the person's AI activity log (`src/lib/mcp/activity.ts`).
  */
 export async function runTool(tool: McpToolDefinition, principal: McpPrincipal, args: unknown): Promise<CallToolResult> {
+  const started = Date.now();
+  const trail = newActivityTrail();
+  const { user, connectionId, app, headers } = principal;
+  let before: Record<string, unknown> | null = null;
+  const log = (outcome: ToolOutcome, after?: Record<string, unknown> | null) =>
+    recordMcpToolCall(prisma, {
+      userId: user.id,
+      connectionId,
+      callerKind: principal.kind ?? "connection",
+      appLabel: principal.appLabel ?? app,
+      tool: tool.name,
+      writes: tool.writes === true,
+      args,
+      ok: outcome.ok,
+      error: outcome.ok ? null : outcome.error,
+      data: outcome.ok ? outcome.data : undefined,
+      trail,
+      changes: outcome.ok && after !== undefined ? diffSnapshots(before, after) : undefined,
+      removed: outcome.ok && before !== null && after === null,
+      durationMs: Date.now() - started,
+    });
+
+  let refusal: string | null = null;
   if (tool.writes && !canWrite(principal.scopes)) {
     const kind = principal.kind ?? "connection";
-    return toolResult({
-      ok: false,
-      error: `This ${kind === "token" ? "token" : "connection"} can only read. To let Claude make changes, ${howToAllowChanges(kind)}.`,
-    });
+    refusal = `This ${kind === "token" ? "token" : "connection"} can only read. To let Claude make changes, ${howToAllowChanges(kind)}.`;
+  } else {
+    try {
+      await enforceSlidingWindowRateLimit(`mcp:${tool.name}:${connectionId}`, tool.writes ? WRITE_TOOL_RATE_LIMIT : TOOL_RATE_LIMIT, RATE_WINDOW_MS, "Rate limit exceeded.");
+    } catch (err) {
+      if (!(err instanceof RateLimitExceededError)) throw err;
+      refusal = "Too many calls to this tool in the last minute. Wait a minute and try again.";
+    }
   }
-  const limit = tool.writes ? WRITE_TOOL_RATE_LIMIT : TOOL_RATE_LIMIT;
+  if (refusal) {
+    const refused: ToolOutcome = { ok: false, error: refusal };
+    await log(refused);
+    return toolResult(refused);
+  }
+
+  const snapshots = tool.writes === true && hasSnapshot(tool.name);
+  if (snapshots) before = await snapshotFor(prisma, tool.name, user, args);
+  let result: ToolOutcome;
   try {
-    await enforceSlidingWindowRateLimit(`mcp:${tool.name}:${principal.connectionId}`, limit, RATE_WINDOW_MS, "Rate limit exceeded.");
+    result = await tool.run(user, args as never, { user, connectionId, app, headers, trail });
   } catch (err) {
-    if (!(err instanceof RateLimitExceededError)) throw err;
-    return toolResult({ ok: false, error: "Too many calls to this tool in the last minute. Wait a minute and try again." });
+    await log({ ok: false, error: "The tool failed on the server." });
+    throw err;
   }
-  const { user, connectionId, app, headers } = principal;
-  return toolResult(await tool.run(user, args as never, { user, connectionId, app, headers }), { structured: tool.view !== undefined });
+  await log(result, snapshots && result.ok ? await snapshotFor(prisma, tool.name, user, args) : undefined);
+  return toolResult(result, { structured: tool.view !== undefined });
 }
 
 function principalOf(authInfo: AuthInfo | undefined): McpPrincipal {
@@ -273,7 +314,15 @@ async function mcpCallerFor(token: string | null, headers: Headers): Promise<Mcp
     }
     stampPersonalAccessTokenUse(record.id);
     return {
-      principal: { user: record.user, connectionId: record.id, app: `personal access token ${record.tokenPrefix}`, scopes, headers, kind: "token" },
+      principal: {
+        user: record.user,
+        connectionId: record.id,
+        app: `personal access token ${record.tokenPrefix}`,
+        appLabel: `Token "${record.name}" (${record.tokenPrefix}…)`,
+        scopes,
+        headers,
+        kind: "token",
+      },
       clientId: "personal-access-token",
       // A token that never expires is checked again on every request anyway.
       expiresAt: Math.floor((record.expiresAt?.getTime() ?? Date.now() + 3_600_000) / 1000),
@@ -282,7 +331,15 @@ async function mcpCallerFor(token: string | null, headers: Headers): Promise<Mcp
   const auth = token ? await authenticateMcpAccessToken(token) : null;
   if (!auth || auth.status !== "ok") return unauthorizedResponse(token !== null);
   return {
-    principal: { user: auth.user, connectionId: auth.connection.id, app: auth.connection.clientHost, scopes: auth.scopes, headers, kind: "connection" },
+    principal: {
+      user: auth.user,
+      connectionId: auth.connection.id,
+      app: auth.connection.clientHost,
+      appLabel: auth.connection.clientName ? `${auth.connection.clientName} (${auth.connection.clientHost})` : auth.connection.clientHost,
+      scopes: auth.scopes,
+      headers,
+      kind: "connection",
+    },
     clientId: auth.connection.clientId,
     expiresAt: Math.floor((auth.connection.accessTokenExpiresAt?.getTime() ?? Date.now()) / 1000),
   };

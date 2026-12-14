@@ -198,6 +198,7 @@ model User {
   appPushTokens             AppPushToken[]
   appSignInCodes            AppSignInCode[]
   mcpConnections            McpConnection[]
+  mcpToolCalls              McpToolCall[]
   mcpAuthCodes              McpAuthCode[]
   appBankLinks              AppBankLink[]
   apiIdempotencyKeys        ApiIdempotencyKey[]
@@ -534,6 +535,42 @@ model McpConnection {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
+}
+
+/// One tool call an AI app made on `/api/mcp`, for the person's AI activity log (Settings →
+/// Security → AI activity, and the phone's AI Apps screen). Rows outlive the connection or
+/// token that made them, so what an app did can still be checked after it is cut off, and are
+/// pruned after 90 days. A read's answer is never kept, only how many rows it had
+/// (`src/lib/mcp/activity.ts`).
+model McpToolCall {
+  id           String   @id @default(cuid())
+  userId       String
+  /// The McpConnection's id, or the PersonalAccessToken's for Claude Code. No relation: the
+  /// row stays when either goes.
+  connectionId String
+  /// "connection" or "token".
+  callerKind   String
+  /// What to call the app once its connection is gone: "Claude (claude.ai)", "Claude Code token ft_ab12".
+  appLabel     String
+  tool         String
+  writes       Boolean
+  /// The call's inputs, trimmed.
+  argsJson     String?
+  ok           Boolean
+  /// The refusal or error the app was given, trimmed.
+  error        String?
+  /// A read's row counts; a change's audit details and the old and new values it changed.
+  summaryJson  String?
+  /// The records a change touched: [{ type, id }].
+  targetsJson  String?
+  durationMs   Int
+  createdAt    DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([connectionId, createdAt])
+  @@index([createdAt])
 }
 
 /// The one-time code `/oauth/authorize` hands an AI app to trade for tokens, for one minute.
