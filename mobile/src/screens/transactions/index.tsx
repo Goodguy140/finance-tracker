@@ -223,7 +223,6 @@ export function Transactions({ initialNeedsReview = false }: { initialNeedsRevie
     <>
       <SectionList
         contentInsetAdjustmentBehavior="automatic"
-        scrollIndicatorInsets={pad.indicatorInsets}
         style={{ backgroundColor: theme.background }}
         contentContainerStyle={[styles.content, { paddingLeft: pad.left, paddingRight: pad.right }]}
         sections={sections}

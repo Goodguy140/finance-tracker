@@ -16,7 +16,6 @@ function useScreenScroll(maxContentWidth: number, contentContainerStyle: StylePr
   const pad = useScreenPadding(maxContentWidth);
   return {
     contentInsetAdjustmentBehavior: 'automatic' as const,
-    scrollIndicatorInsets: pad.indicatorInsets,
     contentContainerStyle: [contentContainerStyle, { paddingLeft: pad.left, paddingRight: pad.right }],
   };
 }
@@ -25,7 +24,8 @@ function useScreenScroll(maxContentWidth: number, contentContainerStyle: StylePr
  * A screen's scrolling content. Under the navigation bar it scrolls as before (insets top and
  * bottom), and across it keeps clear of whatever iOS puts along either side, such as iPhone Duo's
  * strip of status bar, Dynamic Island and tab bar, with iOS's margin inside that. On a wide screen
- * (the open iPhone Duo) the content stays a readable width, centred.
+ * (the open iPhone Duo) the content stays a readable width, centred. The scroll bar is left to iOS,
+ * which already keeps it beside the strip.
  *
  * Use it for every screen's main scroll view in place of `ScrollView`; a list screen reads the same
  * padding from `useScreenPadding`.
