@@ -20,7 +20,8 @@ ignore it. Read `README.md` here for how sign-in and TestFlight builds work.
   width on the open screen. Every screen has its own `SafeAreaProvider` (`screenSafeArea`, the
   stacks' `screenLayout`), so `useSafeAreaInsets` in a screen is that screen's, tab bar included.
   Size things from the space a screen has (`useSafeAreaFrame`, `onLayout`), never from the device
-  or `Dimensions`.
+  or `Dimensions`. Leave `scrollIndicatorInsets` alone for the side insets: iOS already adds the
+  safe area to them, and adding it again put the scroll bar partway across the content.
 - **The app talks only to `/api/v1`** with a device token (`ftd_…`, `src/lib/app-devices.ts` on
   the server). A new screen that needs data the API does not have needs a server route first, with
   its own tests, in the same or an earlier pull request.
