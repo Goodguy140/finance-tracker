@@ -54,6 +54,7 @@ it("serializes a queue row in the API's lowercase shape", () => {
     bankName: "PAYROLL DEP",
     asTransfer: proposal,
     asNonTransfer: proposal,
+    ruleTransferAccount: null,
     amountCents: 250000,
     moneyIn: true,
     isTransfer: false,

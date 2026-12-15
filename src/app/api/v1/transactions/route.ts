@@ -19,7 +19,8 @@ export const dynamic = "force-dynamic";
 /**
  * GET /api/v1/transactions?from=YYYY-MM-DD&to=YYYY-MM-DD&type=expense|income|transfer
  *   &accountId=&categoryId=&limit=1..500&cursor=
- * Newest first; `nextCursor` pages on. Scope `transactions:read`.
+ * Newest first; `nextCursor` pages on. `accountId` finds a transfer under either of its two
+ * accounts, as the website's search does. Scope `transactions:read`.
  */
 export async function GET(request: Request) {
   const authorized = await authorizeApiRequest(request, API_SCOPES.transactionsRead, "transactions-read");

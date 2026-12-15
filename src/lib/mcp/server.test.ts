@@ -559,6 +559,77 @@ describe("/api/mcp", () => {
     expect(await db.auditLog.count({ where: { userId: user.id, action: "mcp_change" } })).toBe(8);
   });
 
+  it("sets a transfer's other account on rules and bank rows, and finds a transfer under either account", async () => {
+    const { token, user, transaction } = await personWithConnection("Coffee", "finance:read finance:write");
+    const chequing = await db.account.create({ data: { userId: user.id, name: "Chequing", type: "CHEQUING" } });
+    const savings = await db.account.create({ data: { userId: user.id, name: "Savings", type: "SAVINGS" } });
+    const call = async (name: string, args: Record<string, unknown>) => {
+      const result = await callTool(token, name, args);
+      return { ...result, body: result.isError ? null : JSON.parse(result.text) };
+    };
+
+    // A rule that books matching rows as transfers into Savings, said in fields as well as words.
+    const rule = await call("add_rule", { texts: ["TO SAVINGS"], markAsTransfer: true, transferAccountId: savings.id });
+    expect(rule.body.rule).toMatchObject({ markAsTransfer: true, transferAccountId: savings.id, alsoOnWebsite: [] });
+    expect(await db.transactionRule.findUniqueOrThrow({ where: { id: rule.body.rule.id } })).toMatchObject({ markAsTransfer: true, setTransferAccountId: savings.id });
+    // The phone still cannot edit it, so it still says so there.
+    const { loadAppRules } = await import("@/lib/api-v1/transaction-rules");
+    expect((await loadAppRules(db, user)).rules[0].alsoOnWebsite).toEqual(["marking as a transfer"]);
+    expect((await call("add_rule", { texts: ["X"], markAsTransfer: true, categoryId: transaction.categoryId })).isError).toBe(true);
+    expect((await call("add_rule", { texts: ["X"], categoryId: transaction.categoryId, transferAccountId: savings.id })).isError).toBe(true);
+
+    // A rule that sets a category becomes a transfer rule only once its category is cleared.
+    const coffee = await call("add_rule", { texts: ["COFFEE"], categoryId: transaction.categoryId });
+    expect((await call("update_rule", { ruleId: coffee.body.rule.id, markAsTransfer: true })).isError).toBe(true);
+    await call("update_rule", { ruleId: coffee.body.rule.id, markAsTransfer: true, categoryId: null, transferAccountId: savings.id, setAccountId: chequing.id });
+    expect(await db.transactionRule.findUniqueOrThrow({ where: { id: coffee.body.rule.id } })).toMatchObject({
+      markAsTransfer: true,
+      setCategoryId: null,
+      setTransferAccountId: savings.id,
+      setAccountId: chequing.id,
+    });
+    // Turning the mark off forgets its other account; the rest stays.
+    await call("update_rule", { ruleId: coffee.body.rule.id, markAsTransfer: false, rename: "Coffee" });
+    expect(await db.transactionRule.findUniqueOrThrow({ where: { id: coffee.body.rule.id } })).toMatchObject({
+      markAsTransfer: false,
+      setTransferAccountId: null,
+      setAccountId: chequing.id,
+      setTitle: "Coffee",
+    });
+
+    // A bank row: the queue says which account the rule gives it, and a call can name another.
+    const item = await db.plaidItem.create({
+      data: { userId: user.id, itemId: `item-${seq}`, institutionName: "Tangerine", accessTokenEnc: "x", requestedDays: 90, historyCutoff: new Date(Date.UTC(2026, 5, 1)) },
+    });
+    const plaidAccount = await db.plaidAccount.create({
+      data: { userId: user.id, plaidItemId: item.id, plaidAccountId: `pa-${seq}`, name: "Chequing", plaidType: "depository", accountId: chequing.id },
+    });
+    const staged = (name: string) =>
+      db.plaidStagedTransaction.create({
+        data: { userId: user.id, plaidItemId: item.id, plaidAccountRowId: plaidAccount.id, plaidTransactionId: `${name}-${seq}`, name, amountCents: 5000, type: "EXPENSE", date: new Date(Date.UTC(2026, 11, 5)), suggestedCategoryId: transaction.categoryId, suggestedAccountId: chequing.id },
+      });
+    const toSavings = await staged("TO SAVINGS");
+    const toCard = await staged("VISA PAYMENT");
+    const queue = (await call("get_review_queue", {})).body;
+    expect(queue.rows.find((row: { id: string }) => row.id === toSavings.id).asTransfer).toMatchObject({ transferAccountId: savings.id, transferAccount: "Savings" });
+    expect(queue.rows.find((row: { id: string }) => row.id === toCard.id).asTransfer).toMatchObject({ transferAccountId: null, transferAccount: null });
+
+    const card = await db.account.create({ data: { userId: user.id, name: "Visa", type: "CREDIT_CARD" } });
+    for (const args of [
+      { countAs: "transfer", transferAccountId: chequing.id },
+      { countAs: "expense", transferAccountId: card.id },
+      { decision: "ignore", transferAccountId: card.id },
+    ]) {
+      expect((await call("decide_bank_row", { rowId: toCard.id, decision: "add", ...args })).isError).toBe(true);
+    }
+    const booked = await call("decide_bank_row", { rowId: toCard.id, decision: "add", countAs: "transfer", transferAccountId: card.id });
+    expect(booked.body.transaction).toMatchObject({ type: "transfer", accountId: chequing.id, transferAccountId: card.id, transferAccountName: "Visa", needsReview: true });
+
+    // Found under the account it went to, not only the one it left.
+    const found = await call("search_transactions", { accountId: card.id });
+    expect(found.body.transactions.map((t: { id: string }) => t.id)).toEqual([booked.body.transaction.id]);
+  });
+
   it("covers an overspent budget from another's room, suggests budgets, and changes Safe to spend", async () => {
     const { token, user, transaction } = await personWithConnection("Tim Hortons", "finance:read finance:write");
     // Spent this month, whenever the test runs.

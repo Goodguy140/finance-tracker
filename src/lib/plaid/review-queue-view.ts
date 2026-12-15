@@ -50,6 +50,8 @@ export type ReviewRow = {
   /** What adding it writes when booked as a transfer, and when not. */
   asTransfer: ReviewProposal;
   asNonTransfer: ReviewProposal;
+  /** The other account a rule names, written when the row is booked as a transfer. */
+  ruleTransferAccount: { id: string; label: string } | null;
   amountCents: number;
   /** The money arrived in the account (income, a refund, a transfer in) rather than left it. */
   moneyIn: boolean;
@@ -203,6 +205,15 @@ export function buildReviewRows(input: {
       bankName: resolveDisplayName(row.name, row.merchantName),
       asTransfer: proposalView(transferProposal),
       asNonTransfer: proposalView(nonTransferProposal),
+      // As the commit writes it: never the row's own account (`addStagedRow`).
+      ruleTransferAccount:
+        transferProposal.transferAccountId && transferProposal.transferAccountId !== row.suggestedAccountId
+          ? {
+              id: transferProposal.transferAccountId,
+              // Only open accounts are loaded; a rule may still name one archived since.
+              label: accounts.find((a) => a.id === transferProposal.transferAccountId)?.name ?? "Archived account",
+            }
+          : null,
       amountCents: row.amountCents,
       moneyIn: outflow < 0,
       isTransfer: offeredAsTransfer,
