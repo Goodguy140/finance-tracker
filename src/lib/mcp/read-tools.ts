@@ -173,7 +173,7 @@ export const READ_TOOLS: McpToolDefinition[] = [
     name: "search_transactions",
     title: "Search transactions",
     description:
-      "Entries in the log, newest first, with how many match and what they add up to (spent and received in the home currency; transfers are counted, not summed). Filter by words or an amount (`query` matches titles, notes, the bank's text and amounts), dates, type, account, category, tag or whether an entry still needs review. Pass `cursor` from the last answer for the next page.",
+      "Entries in the log, newest first, with how many match and what they add up to (spent and received in the home currency; transfers are counted, not summed). Filter by words or an amount (`query` matches titles, notes, the bank's text and amounts), dates, type, account, category, tag or whether an entry still needs review. An account finds a transfer under either of its two accounts (`accountId` where a positive amount left, `transferAccountId` the other side). Pass `cursor` from the last answer for the next page.",
     input: z.object({
       query: z.string().trim().min(1).max(100).optional().describe("Words or an amount, e.g. \"coffee\" or \"12.50\"."),
       from: z.string().regex(YMD, "from must be YYYY-MM-DD").optional().describe("On or after this day, YYYY-MM-DD."),
@@ -387,7 +387,7 @@ export const READ_TOOLS: McpToolDefinition[] = [
     name: "get_review_queue",
     title: "Bank rows waiting for review",
     description:
-      "Transactions the bank sent that the person has not added, linked or ignored yet, each with its `id`, the category the app proposes and the entry it may already be (`match`), and changes the bank made to entries already in the log. decide_bank_row decides a row when the person asks you to.",
+      "Transactions the bank sent that the person has not added, linked or ignored yet, each with its `id`, the category the app proposes, the other account a rule gives it as a transfer (`asTransfer.transferAccount`), the entry it may already be (`match`), and changes the bank made to entries already in the log. decide_bank_row decides a row when the person asks you to.",
     input: z.object({}),
     run: async (user) => {
       const queue = await reviewQueueForApi(prisma, user.id);
@@ -404,10 +404,10 @@ export const READ_TOOLS: McpToolDefinition[] = [
     name: "get_rules",
     title: "Rules",
     description:
-      "The person's rules from Settings → Rules, in the order they run (`position`, from 1): which titles each matches (`match` and `texts`, any one is enough), whether it is on, and what it sets (category, new title, tag). Each setting comes from the first enabled rule that matches and sets it (every match adds its tag), so order matters; update_rule's `position` moves one. `alsoOnWebsite` names settings only the website edits. `suggest: true` adds Settings → Rules' suggestions: expense titles the person always files under one category that no rule decides yet, worth a rule.",
+      "The person's rules from Settings → Rules, in the order they run (`position`, from 1): which titles each matches (`match` and `texts`, any one is enough), whether it is on, and what it sets (category, new title, tag, the account it books to as `setAccountId`, and `markAsTransfer` with the transfer's other account as `transferAccountId`). Each setting comes from the first enabled rule that matches and sets it (every match adds its tag), so order matters; update_rule's `position` moves one. `alsoOnWebsite` names settings only the website edits. `suggest: true` adds Settings → Rules' suggestions: expense titles the person always files under one category that no rule decides yet, worth a rule.",
     input: z.object({ suggest: z.boolean().optional().describe("Also return suggested rules learned from past entries.") }),
     run: async (user, { suggest }) => {
-      const [rules, suggestions] = await Promise.all([loadAppRules(prisma, user), suggest ? loadRuleSuggestions(prisma, user.id) : null]);
+      const [rules, suggestions] = await Promise.all([loadAppRules(prisma, user, "connector"), suggest ? loadRuleSuggestions(prisma, user.id) : null]);
       return ok(suggestions ? { ...rules, suggestions } : rules);
     },
   }),

@@ -106,14 +106,15 @@ export function listTransactionsWhere(userId: string, query: Omit<ListQuery, "li
   const where: Prisma.TransactionWhereInput = {
     userId,
     ...(query.type ? { type: query.type.toUpperCase() as TransactionType } : {}),
-    ...(query.accountId ? { accountId: query.accountId } : {}),
     ...(query.categoryId ? { categoryId: query.categoryId } : {}),
     ...(query.from || toExclusive
       ? { date: { ...(query.from ? { gte: dateFromYmd(query.from) } : {}), ...(toExclusive ? { lt: toExclusive } : {}) } }
       : {}),
     ...(query.tagId ? { tags: { some: { tagId: query.tagId } } } : {}),
     ...(query.needsReview ? { needsReview: query.needsReview === "true" } : {}),
-    ...(query.q ? { AND: [transactionSearchWhere(userId, { query: query.q })] } : {}),
+    // The website search's own words and account filter: a transfer is found under either of
+    // the two accounts it moved money between, not only the one it left.
+    ...(query.q || query.accountId ? { AND: [transactionSearchWhere(userId, { query: query.q, accountId: query.accountId })] } : {}),
   };
   return where;
 }

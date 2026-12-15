@@ -744,7 +744,7 @@ export const WRITE_TOOLS: McpToolDefinition[] = [
     name: "decide_bank_row",
     title: "Add, link, pair or ignore a bank row",
     description:
-      "Decides one row from get_review_queue, as the website's queue buttons do. Only decide rows the person asked you to. `add` books it as a new entry, with the row's proposed category unless `categoryId` is given; `countAs` books it as an expense, income or transfer instead of what the sync guessed. `link` joins it to an entry already in the log (`transactionId`, usually the row's `match`), so nothing is counted twice. `pair` books it and another row as the two sides of one transfer between the person's accounts (`peerRowId`, usually the row's `transferPair.id`). `ignore` takes it out of the queue for good. An entry you add, link or pair is flagged Needs review so the person can check it. One row (or one pair) per call.",
+      "Decides one row from get_review_queue, as the website's queue buttons do. Only decide rows the person asked you to. `add` books it as a new entry, with the row's proposed category unless `categoryId` is given; `countAs` books it as an expense, income or transfer instead of what the sync guessed; booked as a transfer, `transferAccountId` names its other account (left out, the one a rule gives it, `asTransfer.transferAccount`, if any). `link` joins it to an entry already in the log (`transactionId`, usually the row's `match`), so nothing is counted twice. `pair` books it and another row as the two sides of one transfer between the person's accounts (`peerRowId`, usually the row's `transferPair.id`). `ignore` takes it out of the queue for good. An entry you add, link or pair is flagged Needs review so the person can check it. One row (or one pair) per call.",
     writes: true,
     // `ignore` cannot be taken back from the website.
     replaces: true,
@@ -753,6 +753,7 @@ export const WRITE_TOOLS: McpToolDefinition[] = [
       decision: z.enum(["add", "link", "pair", "ignore"]),
       countAs: z.enum(["expense", "income", "transfer"]).optional().describe("add only: book it as this instead of the row's `type`."),
       categoryId: id.optional().describe("add only: the category, of the kind it is booked as. Left out, the row's proposal."),
+      transferAccountId: id.optional().describe("add as a transfer only: the account on the other side."),
       transactionId: id.optional().describe("link only: the entry in the log it is."),
       peerRowId: id.optional().describe("pair only: the row for the other side of the transfer."),
     }),
@@ -771,6 +772,7 @@ export const WRITE_TOOLS: McpToolDefinition[] = [
         return ok({ decision: "pair", transactionIds: legIds });
       }
       if (peerRowId) return refuse("`peerRowId` goes with the pair decision only.");
+      if (body.transferAccountId && body.decision !== "add") return refuse("`transferAccountId` goes with adding a row as a transfer only.");
       const parsed = parseDecisionBody(defined(body));
       if (!parsed.ok) return refuse(parsed.error);
       let transactionId: string | null;
@@ -786,7 +788,7 @@ export const WRITE_TOOLS: McpToolDefinition[] = [
         caller,
         "decide_bank_row",
         transactionId ? { type: "transaction", id: transactionId } : { type: "plaid_staged_transaction", id: rowId },
-        { decision: body.decision, stagedId: rowId },
+        { decision: body.decision, stagedId: rowId, ...(body.transferAccountId ? { transferAccountId: body.transferAccountId } : {}) },
       );
       if (!transactionId) return ok({ decision: body.decision });
       const transaction = await getTransactionForApi(prisma, user.id, transactionId);
@@ -831,7 +833,7 @@ export const WRITE_TOOLS: McpToolDefinition[] = [
     name: "add_rule",
     title: "Add a rule",
     description:
-      "Adds a rule to Settings → Rules, after the others: entries and bank rows whose title matches get its category, new title or tag from then on (at least one of the three). `match` is contains (default), is or starts_with; any one of `texts` matching is enough. Nothing already in the log changes; the answer says how many past entries it would match. See get_rules first so you do not add one that is already there.",
+      "Adds a rule to Settings → Rules, after the others: entries and bank rows whose title matches get its category, new title, tag or account from then on, or are booked as a transfer (at least one). `match` is contains (default), is or starts_with; any one of `texts` matching is enough. `markAsTransfer` books them as transfers between the person's accounts, so it sets no category; `transferAccountId` names the transfer's other account. Nothing already in the log changes; the answer says how many past entries it would match. See get_rules first so you do not add one that is already there.",
     writes: true,
     input: z.object({
       texts: z.array(z.string().trim().min(1).max(200)).min(1).max(20).describe("Title texts to match; any one is enough."),
@@ -841,12 +843,15 @@ export const WRITE_TOOLS: McpToolDefinition[] = [
       categoryId: id.optional().describe("The category it sets."),
       rename: z.string().trim().min(1).max(200).optional().describe("The title it sets."),
       tag: z.string().trim().min(1).max(50).optional().describe("A tag it adds."),
+      setAccountId: id.optional().describe("The account it books matching entries to instead of their own (where a transfer it marks leaves)."),
+      markAsTransfer: z.literal(true).optional().describe("Book matching entries as transfers between the person's accounts."),
+      transferAccountId: id.optional().describe("With markAsTransfer: the transfer's other account."),
     }),
     run: async (user, args, caller) => {
       const result = await createTransactionRuleFromApi(prisma, user.id, defined(args));
       if (!result.ok) return refuse(result.error);
-      await audit(caller, "add_rule", { type: "transaction_rule", id: result.id }, { texts: args.texts.length });
-      const found = await loadAppRule(prisma, user, result.id, false);
+      await audit(caller, "add_rule", { type: "transaction_rule", id: result.id }, { texts: args.texts.length, ...(args.markAsTransfer ? { markAsTransfer: true } : {}) });
+      const found = await loadAppRule(prisma, user, result.id, false, "connector");
       return ok({ rule: found?.rule ?? { id: result.id }, pastEntriesItWouldMatch: result.matches });
     },
   }),
@@ -855,7 +860,7 @@ export const WRITE_TOOLS: McpToolDefinition[] = [
     name: "update_rule",
     title: "Change a rule",
     description:
-      "Changes one rule from get_rules: turn it on or off, change what it matches or sets, or move it to `position` in the order the rules run (1 runs first). Give only what changes; null clears `type`, `accountId`, `categoryId`, `rename` or `tag`. Settings only the website edits (`alsoOnWebsite`) are kept. Nothing already in the log changes.",
+      "Changes one rule from get_rules: turn it on or off, change what it matches or sets, or move it to `position` in the order the rules run (1 runs first). Give only what changes; null clears `type`, `accountId`, `categoryId`, `rename`, `tag`, `setAccountId` or `transferAccountId`. `markAsTransfer: true` books matching entries as transfers (send `categoryId: null` with it if the rule sets a category); `false` stops that and forgets the other account. Settings only the website edits (`alsoOnWebsite`) are kept. Nothing already in the log changes.",
     writes: true,
     replaces: true,
     input: z.object({
@@ -868,6 +873,9 @@ export const WRITE_TOOLS: McpToolDefinition[] = [
       categoryId: id.nullable().optional(),
       rename: z.string().trim().max(200).nullable().optional(),
       tag: z.string().trim().max(50).nullable().optional(),
+      setAccountId: id.nullable().optional().describe("The account it books matching entries to; null stops that."),
+      markAsTransfer: z.boolean().optional().describe("Book matching entries as transfers between the person's accounts, or (false) stop."),
+      transferAccountId: id.nullable().optional().describe("With markAsTransfer: the transfer's other account; null for none."),
       position: z.number().int().min(1).max(1000).optional().describe("Where it runs in the order, from 1 (first)."),
     }),
     run: async (user, { ruleId, position, ...fields }, caller) => {
@@ -878,7 +886,7 @@ export const WRITE_TOOLS: McpToolDefinition[] = [
         if (!result.ok) return refuse(result.error);
       }
       if (position !== undefined) {
-        const found = await loadAppRule(prisma, user, ruleId, false);
+        const found = await loadAppRule(prisma, user, ruleId, false, "connector");
         if (!found) return refuse("No rule with that id.");
         // Settings → Rules' arrows, one step at a time, to the place asked (or the end of the list).
         let at = found.rule.position;
@@ -890,7 +898,7 @@ export const WRITE_TOOLS: McpToolDefinition[] = [
         }
       }
       await audit(caller, "update_rule", { type: "transaction_rule", id: ruleId }, { fields: [...Object.keys(changes), ...(position !== undefined ? ["position"] : [])] });
-      const found = await loadAppRule(prisma, user, ruleId, false);
+      const found = await loadAppRule(prisma, user, ruleId, false, "connector");
       return ok({ rule: found?.rule ?? { id: ruleId } });
     },
   }),

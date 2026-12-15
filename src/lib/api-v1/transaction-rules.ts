@@ -36,6 +36,29 @@ import { learnedTitleSchema, transactionRuleSchema } from "@/lib/validation";
 const OPERATORS = { contains: "CONTAINS", is: "EQUALS", starts_with: "STARTS_WITH" } as const;
 const MATCHES = { CONTAINS: "contains", EQUALS: "is", STARTS_WITH: "starts_with" } as const;
 
+/**
+ * The account actions, which the AI connector sets (the phone app does not, yet): book matching
+ * entries to another account, and book them as a transfer, naming its other account.
+ */
+const ACCOUNT_ACTIONS = {
+  setAccountId: z.string().min(1).nullable().optional(),
+  markAsTransfer: z.boolean().optional(),
+  /** The transfer's other account; only with `markAsTransfer`. */
+  transferAccountId: z.string().min(1).nullable().optional(),
+};
+
+/**
+ * The website schema's transfer checks, worded for a request: its own messages name the form's
+ * boxes. Null when the rule is fine.
+ */
+function transferRuleRefusal(rule: { markAsTransfer: boolean; setCategoryId?: string; setTransferAccountId?: string; splitLines: number }): ApiRefusal | null {
+  const refuse = (error: string): ApiRefusal => ({ ok: false, status: 400, error });
+  if (rule.setTransferAccountId && !rule.markAsTransfer) return refuse("'transferAccountId' goes with 'markAsTransfer': true.");
+  if (rule.markAsTransfer && rule.setCategoryId) return refuse("A transfer has no category: send 'categoryId': null with 'markAsTransfer': true.");
+  if (rule.markAsTransfer && rule.splitLines > 0) return refuse("This rule splits an expense, so it cannot mark a transfer; remove the split on the website first.");
+  return null;
+}
+
 const ruleSchema = z
   .object({
     /** How the title is matched: contains, is (exactly), or starts with. */
@@ -48,6 +71,7 @@ const ruleSchema = z
     categoryId: z.string().min(1).nullable().optional(),
     rename: z.string().nullable().optional(),
     tag: z.string().nullable().optional(),
+    ...ACCOUNT_ACTIONS,
   })
   .strict();
 
@@ -68,15 +92,26 @@ export async function createTransactionRuleFromApi(
   const parsed = ruleSchema.safeParse(body);
   if (!parsed.success) return { ok: false, status: 400, error: parsed.error.issues[0]?.message ?? "Invalid rule." };
   const rule = parsed.data;
+  const transfer = {
+    markAsTransfer: rule.markAsTransfer === true,
+    setCategoryId: rule.categoryId ?? undefined,
+    setTransferAccountId: rule.transferAccountId ?? undefined,
+    splitLines: 0,
+  };
+  const refusal = transferRuleRefusal(transfer);
+  if (refusal) return refusal;
   // The website's own form schema, so the phone's rule meets the same limits.
   const payload = transactionRuleSchema.safeParse({
     titleOperator: OPERATORS[rule.match],
     titlePatterns: rule.texts,
     transactionType: rule.type?.toUpperCase(),
     matchAccountId: rule.accountId ?? undefined,
-    setCategoryId: rule.categoryId ?? undefined,
+    setCategoryId: transfer.setCategoryId,
     setTitle: rule.rename?.trim() || undefined,
+    setAccountId: rule.setAccountId ?? undefined,
     addTag: rule.tag?.trim() || undefined,
+    markAsTransfer: transfer.markAsTransfer || undefined,
+    setTransferAccountId: transfer.setTransferAccountId,
     split: [],
   });
   if (!payload.success) return { ok: false, status: 400, error: payload.error.issues[0]?.message ?? "Invalid rule." };
@@ -111,20 +146,27 @@ async function ruleLabels(db: PrismaClient, user: RuleUser) {
   };
 }
 
-/** What a rule does that only the website's editor sets; a change from the phone keeps them as they are. */
-function websiteOnlySettings(rule: RuleRow): string[] {
+/**
+ * Who reads a rule: the phone app, or the AI connector, which also sets the account actions
+ * (a new account, marking as a transfer).
+ */
+export type RuleAudience = "phone" | "connector";
+
+/** What a rule does that only the website's editor sets; a change from the phone or the connector keeps them as they are. */
+function websiteOnlySettings(rule: RuleRow, audience: RuleAudience): string[] {
+  const phone = audience === "phone";
   return [
     rule.minAmountCents !== null || rule.maxAmountCents !== null ? "an amount range" : null,
     rule.splits.length > 0 ? "a split" : null,
     rule.setAmountCents !== null ? "a new amount" : null,
-    rule.setAccountId ? "a new account" : null,
+    phone && rule.setAccountId ? "a new account" : null,
     rule.appendNote ? "a note" : null,
-    rule.markAsTransfer ? "marking as a transfer" : null,
+    phone && rule.markAsTransfer ? "marking as a transfer" : null,
   ].filter((part): part is string => part !== null);
 }
 
 /** One rule as the phone lists and edits it: Settings → Rules' description, and the fields the phone changes. */
-function serializeAppRule(rule: RuleRow, position: number, labels: Awaited<ReturnType<typeof ruleLabels>>) {
+function serializeAppRule(rule: RuleRow, position: number, labels: Awaited<ReturnType<typeof ruleLabels>>, audience: RuleAudience) {
   const input = toTransactionRuleInput(rule);
   return {
     id: rule.id,
@@ -140,7 +182,13 @@ function serializeAppRule(rule: RuleRow, position: number, labels: Awaited<Retur
     categoryId: rule.setCategoryId,
     rename: rule.setTitle,
     tag: rule.addTagId ? labels.tagName(rule.addTagId) : null,
-    alsoOnWebsite: websiteOnlySettings(rule),
+    /** The account it books matching entries to instead of their own. */
+    setAccountId: rule.setAccountId,
+    /** Books matching entries as transfers between the person's accounts. */
+    markAsTransfer: rule.markAsTransfer,
+    /** With `markAsTransfer`: the transfer's other account. */
+    transferAccountId: rule.setTransferAccountId,
+    alsoOnWebsite: websiteOnlySettings(rule, audience),
   };
 }
 
@@ -155,21 +203,21 @@ function loadRuleRows(db: PrismaClient, userId: string) {
 }
 
 /** `GET /api/v1/rules`: every rule in the order they run, as Settings → Rules lists them. */
-export async function loadAppRules(db: PrismaClient, user: RuleUser) {
+export async function loadAppRules(db: PrismaClient, user: RuleUser, audience: RuleAudience = "phone") {
   const [rows, labels] = await Promise.all([loadRuleRows(db, user.id), ruleLabels(db, user)]);
-  return { max: MAX_TRANSACTION_RULES, rules: rows.map((row, i) => serializeAppRule(row, i + 1, labels)) };
+  return { max: MAX_TRANSACTION_RULES, rules: rows.map((row, i) => serializeAppRule(row, i + 1, labels, audience)) };
 }
 
 /**
  * One rule, out of how many, and with `withMatches` how many past entries applying it would change
  * (Settings → Rules' Apply to past preview). Null when the user has no such rule.
  */
-export async function loadAppRule(db: PrismaClient, user: RuleUser, ruleId: string, withMatches: boolean) {
+export async function loadAppRule(db: PrismaClient, user: RuleUser, ruleId: string, withMatches: boolean, audience: RuleAudience = "phone") {
   const [rows, labels] = await Promise.all([loadRuleRows(db, user.id), ruleLabels(db, user)]);
   const index = rows.findIndex((row) => row.id === ruleId);
   if (index === -1) return null;
   return {
-    rule: serializeAppRule(rows[index], index + 1, labels),
+    rule: serializeAppRule(rows[index], index + 1, labels, audience),
     count: rows.length,
     matches: withMatches ? (await planRuleChanges(db, user.id, ruleId)).length : null,
   };
@@ -186,14 +234,16 @@ const rulePatchSchema = z
     categoryId: z.string().min(1).nullable().optional(),
     rename: z.string().nullable().optional(),
     tag: z.string().nullable().optional(),
+    ...ACCOUNT_ACTIONS,
   })
   .strict()
   .refine((body) => Object.values(body).some((value) => value !== undefined), "Send what to change.");
 
 /**
- * Changes a rule from the phone. Only what the body names changes; the settings only the website
- * edits (amounts, a split, a new account or amount, a note, transfers) are carried over, and the
- * whole rule is checked again by Settings → Rules' own schema and checks. Says whether anything
+ * Changes a rule from the phone or the AI connector. Only what the body names changes. The settings
+ * neither edits (amounts, a split, a new amount, a note) are carried over, as are the account
+ * actions the body does not name (turning off `markAsTransfer` also forgets its other account), and
+ * the whole rule is checked again by Settings → Rules' own schema and checks. Says whether anything
  * besides on/off changed.
  */
 export async function patchTransactionRuleFromApi(
@@ -214,6 +264,20 @@ export async function patchTransactionRuleFromApi(
         : undefined;
       const keptType = rule.transactionType === "EXPENSE" || rule.transactionType === "INCOME" ? rule.transactionType : undefined;
       const dollars = (cents: number | null) => (cents === null ? undefined : cents / 100);
+      const markAsTransfer = edits.markAsTransfer ?? rule.markAsTransfer;
+      const transfer = {
+        markAsTransfer,
+        setCategoryId: edits.categoryId !== undefined ? (edits.categoryId ?? undefined) : (rule.setCategoryId ?? undefined),
+        setTransferAccountId:
+          edits.transferAccountId !== undefined
+            ? (edits.transferAccountId ?? undefined)
+            : markAsTransfer
+              ? (rule.setTransferAccountId ?? undefined)
+              : undefined,
+        splitLines: rule.splits.length,
+      };
+      const refusal = transferRuleRefusal(transfer);
+      if (refusal) return refusal;
       const payload = transactionRuleSchema.safeParse({
         titleOperator: edits.match ? OPERATORS[edits.match] : rule.titleOperator,
         titlePatterns: edits.texts ?? ruleTitlePatterns(rule.titlePattern),
@@ -221,14 +285,14 @@ export async function patchTransactionRuleFromApi(
         matchAccountId: edits.accountId !== undefined ? (edits.accountId ?? undefined) : (rule.matchAccountId ?? undefined),
         minAmount: dollars(rule.minAmountCents),
         maxAmount: dollars(rule.maxAmountCents),
-        setCategoryId: edits.categoryId !== undefined ? (edits.categoryId ?? undefined) : (rule.setCategoryId ?? undefined),
+        setCategoryId: transfer.setCategoryId,
         setTitle: edits.rename !== undefined ? edits.rename?.trim() || undefined : (rule.setTitle ?? undefined),
         setAmount: dollars(rule.setAmountCents),
-        setAccountId: rule.setAccountId ?? undefined,
+        setAccountId: edits.setAccountId !== undefined ? (edits.setAccountId ?? undefined) : (rule.setAccountId ?? undefined),
         appendNote: rule.appendNote ?? undefined,
         addTag: edits.tag !== undefined ? edits.tag?.trim() || undefined : tagName,
-        markAsTransfer: rule.markAsTransfer || undefined,
-        setTransferAccountId: rule.setTransferAccountId ?? undefined,
+        markAsTransfer: markAsTransfer || undefined,
+        setTransferAccountId: transfer.setTransferAccountId,
         // Stored in hundredths of a percent; the schema takes percent, as typed on the website.
         split: rule.splits.map((line) => ({ categoryId: line.categoryId, basisPoints: line.basisPoints / 100 })),
       });

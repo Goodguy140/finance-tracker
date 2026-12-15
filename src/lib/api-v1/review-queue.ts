@@ -45,7 +45,12 @@ export function serializeReviewRow(row: ReviewRow) {
     /** What it is booked as when not a transfer; its categories are `categories[type]`. */
     type: lower(row.nonTransferType),
     suggestedCategoryId: row.suggestedCategoryId || null,
-    asTransfer: serializeProposal(row.asTransfer),
+    asTransfer: {
+      ...serializeProposal(row.asTransfer),
+      /** The other account a rule gives it when booked as a transfer; null when none does. */
+      transferAccountId: row.ruleTransferAccount?.id ?? null,
+      transferAccount: row.ruleTransferAccount?.label ?? null,
+    },
     asNonTransfer: serializeProposal(row.asNonTransfer),
     match: row.match
       ? {
@@ -139,6 +144,8 @@ const decisionSchema = z.discriminatedUnion(
       /** Book it as something other than the sync guessed: the website's "transfer" box. */
       countAs: z.enum(["expense", "income", "transfer"], "'countAs' must be expense, income or transfer.").optional(),
       categoryId: id("'categoryId'").optional(),
+      /** Booked as a transfer: its other account, instead of the one a rule names. */
+      transferAccountId: id("'transferAccountId'").optional(),
     }),
   ],
   "'decision' must be add, link or ignore.",
@@ -158,6 +165,7 @@ export function parseDecisionBody(body: unknown): Parsed<StagedDecision> {
       decision: "add",
       countAs: value.countAs ? COUNT_AS[value.countAs] : null,
       categoryId: value.categoryId ?? null,
+      ...(value.transferAccountId ? { transferAccountId: value.transferAccountId } : {}),
     },
   };
 }
