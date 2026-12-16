@@ -18,6 +18,7 @@ import { ScreenScrollView } from '@/components/screen-scroll';
 import { Section } from '@/components/section';
 import { Spacing } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
+import { useMarkInteractive } from '@/hooks/use-mark-interactive';
 import { pickReceipt } from '@/utils/pick-receipt';
 import { useTheme } from '@/hooks/use-theme';
 import { keepForLater } from '@/state/outbox';
@@ -50,6 +51,8 @@ export function AddTransaction({ initialType = 'expense', prefill = NO_PREFILL }
   const categories = useRememberedQuery<{ categories: Category[] }>('/api/v1/categories');
   const accounts = useRememberedQuery<{ accounts: Account[] }>('/api/v1/accounts');
   const failed = categories.error ?? accounts.error;
+  // The form shows once both lists are there.
+  useMarkInteractive(Boolean(categories.data && accounts.data));
 
   return (
     <>

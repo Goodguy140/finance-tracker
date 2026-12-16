@@ -191,10 +191,11 @@ checkout of `main`:
 ```bash
 cd mobile
 npm ci
-npx eas-cli@latest update --channel production --environment production --platform ios --message "What changed"
+npx eas-cli@latest update --channel production --environment production --platform ios --upload-source-maps --message "What changed"
 ```
 
-`--environment production` loads `HOME_SERVER_DOMAIN`, as a build does. An update carries its own
+`--environment production` loads `HOME_SERVER_DOMAIN`, as a build does. `--upload-source-maps`
+lets Expo Observe show an error from that update against the source files (see Expo Observe). An update carries its own
 copy of the app config; published without the domain, that copy has no home server (no Face ID
 sign-in), and its runtime version matches no build, so it reaches no one. `--platform ios` because there is no Android app.
 `npx eas-cli@latest update:rollback` undoes the latest update.
@@ -202,3 +203,28 @@ sign-in), and its runtime version matches no build, so it reaches no one. `--pla
 **Seeing it on the phone.** The app checks for an update each time it starts from closed and
 downloads it in the background, then runs it the next time it starts. Swipe Finances away in the
 app switcher and open it, then do that once more.
+
+## Expo Observe
+
+Release builds report to [Expo Observe](https://docs.expo.dev/eas/observe/) (`expo-observe`), on the
+Observe tab of the EAS project on expo.dev, or `npx eas-cli@latest observe:metrics-summary`,
+`observe:routes` and `observe:errors` from `mobile/`. Debug builds and `npx expo start` send nothing.
+
+- **Start-up.** Cold and warm launch, time to first render (`ObserveRoot` in `src/app/_layout.tsx`)
+  and time to interactive, which is the first screen to call `useMarkInteractive`
+  (`src/hooks/use-mark-interactive.ts`).
+- **Each screen.** The Expo Router integration times every route's first and later renders. Time to
+  interactive per route comes only from screens that call `useMarkInteractive`: those an app launch
+  can open on (Home, the tab roots, Bills, sign-in, the lock screen, Add for Siri, the share sheet),
+  each once the data it opens with has arrived. Call it in a new screen to time that one too.
+- **Errors.** Uncaught JavaScript errors and native crashes are recorded on their own. An error a
+  screen throws while drawing shows the crash screen (`src/components/crash-screen.tsx`, with Try
+  again) instead of closing the app. Builds upload their source maps and dSYMs (`uploadSourceMaps`,
+  `ios.uploadDebugSymbols` in `eas.json`), so stack traces name the source files.
+- **What leaves the phone.** Timings with the route's pattern (`/(tabs)/(home)/accounts/[id]`), its
+  params, the device model and OS, and the host of the slowest request at launch (the server's
+  domain). Params that carry the person's data (titles, amounts, names, merchants, receipt files)
+  are listed in `PRIVATE_ROUTE_PARAMS` in `src/app/_layout.tsx` and are dropped, with the screen's
+  address. A new route param like those goes on that list.
+
+`expo-observe` is native code, so adding or upgrading it needs a new build, not an update.

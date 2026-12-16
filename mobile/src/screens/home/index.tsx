@@ -13,6 +13,7 @@ import { ScreenScrollView } from '@/components/screen-scroll';
 import { Section } from '@/components/section';
 import { UndoBar } from '@/components/undo-bar';
 import { Spacing } from '@/constants/theme';
+import { useMarkInteractive } from '@/hooks/use-mark-interactive';
 import { usePullToRefresh } from '@/hooks/use-pull-to-refresh';
 import { useScreenPadding } from '@/hooks/use-screen-padding';
 import { useTheme } from '@/hooks/use-theme';
@@ -60,6 +61,7 @@ export function Home() {
   const { session } = useSession();
   const [layout] = useHomeLayout(session?.deviceId ?? null);
   const summary = useApiQuery<Summary>('/api/v1/summary');
+  useMarkInteractive(summary.data !== undefined);
   // The charts load on their own, so Home never waits for them; a server without the route leaves them out.
   const showCharts = layout.includes('spending');
   const [spendingOptions, setSpendingOptions] = useSpendingOptions(session?.deviceId ?? null);

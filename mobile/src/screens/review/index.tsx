@@ -16,6 +16,7 @@ import { GestureScreenScrollView } from '@/components/screen-scroll';
 import { Section } from '@/components/section';
 import { SwipeListProvider, SwipeRow, useSwipeList } from '@/components/swipe-row';
 import { Colors, Radius, Spacing } from '@/constants/theme';
+import { useMarkInteractive } from '@/hooks/use-mark-interactive';
 import { usePullToRefresh } from '@/hooks/use-pull-to-refresh';
 import { useTheme } from '@/hooks/use-theme';
 import { useSession } from '@/session/session-provider';
@@ -53,6 +54,7 @@ export function ReviewQueue() {
   const client = useQueryClient();
   const me = useApiQuery<Me>('/api/v1/me');
   const query = useApiQuery<ReviewQueueData>(QUEUE_PATH);
+  useMarkInteractive(query.data !== undefined);
   const [note, setNote] = useState<BankRefresh | null>(null);
   const [error, setError] = useState<string | null>(null);
   const currency = me.data?.user.currency ?? 'CAD';

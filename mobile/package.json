@@ -19,6 +19,7 @@
     "expo-linking": "~58.0.15",
     "expo-local-authentication": "~58.0.2",
     "expo-notifications": "~58.1.7",
+    "expo-observe": "~58.0.17",
     "expo-router": "~58.0.29",
     "expo-secure-store": "~58.0.2",
     "expo-sharing": "~58.0.21",

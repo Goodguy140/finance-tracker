@@ -14,6 +14,7 @@ import { OutboxBanner } from '@/components/outbox-banner';
 import { UndoBar } from '@/components/undo-bar';
 import { Spacing } from '@/constants/theme';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
+import { useMarkInteractive } from '@/hooks/use-mark-interactive';
 import { usePullToRefresh } from '@/hooks/use-pull-to-refresh';
 import { useScreenPadding } from '@/hooks/use-screen-padding';
 import { useTheme } from '@/hooks/use-theme';
@@ -79,6 +80,7 @@ export function Transactions({ initialNeedsReview = false }: { initialNeedsRevie
     enabled: Boolean(session),
   });
   const { refreshing, onRefresh } = usePullToRefresh(query.refetch);
+  useMarkInteractive(query.data !== undefined);
   const rows = query.data?.pages.flatMap((p) => p.transactions) ?? [];
   const sections = groupByDay(rows);
   const currency = me.data?.user.currency ?? 'CAD';

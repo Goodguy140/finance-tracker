@@ -13,6 +13,7 @@ import { LoadState } from '@/components/load-state';
 import { ScreenScrollView } from '@/components/screen-scroll';
 import { Section } from '@/components/section';
 import { Spacing } from '@/constants/theme';
+import { useMarkInteractive } from '@/hooks/use-mark-interactive';
 import { useTheme } from '@/hooks/use-theme';
 import { formatDay } from '@/utils/dates';
 import { formatCents } from '@/utils/money';
@@ -39,6 +40,7 @@ export function SharedReceipt() {
   const theme = useTheme();
   const router = useRouter();
   const share = useIncomingShare();
+  useMarkInteractive(!share.isResolving);
   const statement = share.isResolving ? null : statementFromShares(share.resolvedSharedPayloads);
   const result = share.isResolving || statement ? null : receiptFromShares(share.resolvedSharedPayloads);
 

@@ -12,6 +12,7 @@ import { GestureScreenScrollView } from '@/components/screen-scroll';
 import { Section } from '@/components/section';
 import { SwipeListProvider, SwipeRow, useSwipeList } from '@/components/swipe-row';
 import { Colors, Radius, Spacing } from '@/constants/theme';
+import { useMarkInteractive } from '@/hooks/use-mark-interactive';
 import { usePullToRefresh } from '@/hooks/use-pull-to-refresh';
 import { useTheme } from '@/hooks/use-theme';
 import { canForecast } from '@/utils/bills-forecast';
@@ -45,6 +46,7 @@ export function Bills() {
   const theme = useTheme();
   const router = useRouter();
   const query = useApiQuery<RecurringList>(RECURRING_PATH);
+  useMarkInteractive(query.data !== undefined);
   // An older server answers 404: the plans and the + stay away.
   const plans = useApiQuery<PlanList>(PLANS_PATH);
   const forecast = canForecast(useApiQuery<Me>('/api/v1/me').data);
