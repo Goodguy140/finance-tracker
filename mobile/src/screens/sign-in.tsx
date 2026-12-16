@@ -11,6 +11,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Radius, Spacing } from '@/constants/theme';
+import { useMarkInteractive } from '@/hooks/use-mark-interactive';
 import { useTheme } from '@/hooks/use-theme';
 import { passkeysAvailable } from '@/session/passkeys';
 import { useSession } from '@/session/session-provider';
@@ -30,6 +31,7 @@ export function SignIn() {
   const [address, setAddress] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<'web' | 'face-id' | null>(null);
+  useMarkInteractive();
 
   useEffect(() => {
     loadLastServer()

@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Radius, Spacing } from '@/constants/theme';
+import { useMarkInteractive } from '@/hooks/use-mark-interactive';
 import { useTheme } from '@/hooks/use-theme';
 import { useAppLock } from '@/session/app-lock';
 import { useSession } from '@/session/session-provider';
@@ -14,6 +15,7 @@ export function Locked() {
   const insets = useSafeAreaInsets();
   const { method, unlock } = useAppLock();
   const { signOut } = useSession();
+  useMarkInteractive();
 
   useEffect(() => {
     void unlock();

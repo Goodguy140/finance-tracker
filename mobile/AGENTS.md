@@ -42,6 +42,10 @@ ignore it. Read `README.md` here for how sign-in and TestFlight builds work.
   `experiments.inlineModules.watchedDirectories`): each module class is named after its file, and
   the app target is Swift 5 mode. Nothing here compiles Swift, so copy shapes from an Expo module
   that already builds (`node_modules/expo-*/ios`) and keep logic in tested TypeScript.
+- **Expo Observe gets what a route carries** (README → Expo Observe): each screen's route pattern
+  and its params. A new route param holding the person's data (a title, an amount, a name, a
+  merchant, a file) goes in `PRIVATE_ROUTE_PARAMS` (`src/app/_layout.tsx`). A screen an app launch
+  can open on calls `useMarkInteractive` once its first data is there; never in a layout.
 - **Never commit Apple or Expo credentials.** They live on EAS and in GitHub secrets
   (`EXPO_TOKEN`).
 - `.easignore` at the repository root decides what EAS uploads. It leaves out everything outside

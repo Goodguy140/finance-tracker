@@ -1,13 +1,17 @@
 {
   "cli": {
-    "version": ">= 18.0.0",
+    "version": ">= 28.1.0",
     "appVersionSource": "remote"
   },
   "build": {
     "production": {
       "environment": "production",
       "autoIncrement": true,
-      "channel": "production"
+      "channel": "production",
+      "uploadSourceMaps": true,
+      "ios": {
+        "uploadDebugSymbols": true
+      }
     }
   },
   "submit": {

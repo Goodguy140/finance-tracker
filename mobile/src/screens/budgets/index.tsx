@@ -12,6 +12,7 @@ import { RangePicker, type DayRange } from '@/components/range-picker';
 import { ScreenScrollView } from '@/components/screen-scroll';
 import { Section } from '@/components/section';
 import { Spacing } from '@/constants/theme';
+import { useMarkInteractive } from '@/hooks/use-mark-interactive';
 import { usePullToRefresh } from '@/hooks/use-pull-to-refresh';
 import { useTheme } from '@/hooks/use-theme';
 import { canEditCategories } from '@/utils/category-edits';
@@ -37,6 +38,7 @@ export function Budgets() {
   const [picking, setPicking] = useState<DayRange | null>(null);
   const params = periodQuery(choice, month);
   const query = useApiQuery<BudgetsData>(`/api/v1/budgets${params.length ? `?${params.join('&')}` : ''}`, { keepPrevious: true });
+  useMarkInteractive(query.data !== undefined);
   const me = useApiQuery<Me>('/api/v1/me').data;
   const { refreshing, onRefresh } = usePullToRefresh(query.refetch);
   const data = query.data;

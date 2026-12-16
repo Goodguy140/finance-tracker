@@ -10,6 +10,7 @@ import { ListRow } from '@/components/list-row';
 import { ScreenScrollView } from '@/components/screen-scroll';
 import { Section } from '@/components/section';
 import { Spacing } from '@/constants/theme';
+import { useMarkInteractive } from '@/hooks/use-mark-interactive';
 import { useTheme } from '@/hooks/use-theme';
 import { useAppLock } from '@/session/app-lock';
 import { useSession } from '@/session/session-provider';
@@ -35,6 +36,7 @@ export function Settings() {
   const { session, signOut } = useSession();
   const pending = useOutbox();
   const me = useApiQuery<Me>('/api/v1/me');
+  useMarkInteractive(me.data !== undefined);
   const host = session ? session.origin.replace(/^https:\/\//, '') : '';
 
   function confirmSignOut() {
